@@ -1190,6 +1190,105 @@ mod tests {
         );
     }
 
+    /// A station goes silent with its connection still open, and the first reconnection attempt
+    /// gets no answer: the player must still come back once the server answers again. Before
+    /// the fix, the old response body had passed its read timeout during the attempt and
+    /// answered every later read with an instant `TimedOut`: the download task spun at 100 % CPU
+    /// on it, never read the socket nor reconnected, and the player stayed silent for good.
+    #[test]
+    fn the_decoder_comes_back_after_a_stall_whose_reconnection_fails() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/live.wav", listener.local_addr().unwrap());
+        let served = Arc::new(AtomicU32::new(0));
+        let count = served.clone();
+        thread::spawn(move || {
+            let mut held = Vec::new();
+            for mut client in listener.incoming().flatten() {
+                let n = count.fetch_add(1, Ordering::SeqCst) + 1;
+                let _ = client.read(&mut [0u8; 1024]);
+                if n == 2 {
+                    // The reconnection attempt: no answer at all.
+                    held.push(client);
+                    continue;
+                }
+                let mut wav = b"RIFF\xff\xff\xff\x7fWAVEfmt \x10\0\0\0\x01\0\x01\0\x80\x3e\0\0\0\x7d\0\0\x02\0\x10\0data\0\0\xf0\x7f".to_vec();
+                wav.resize(wav.len() + 32_000, 0); // 1 s of 16 kHz mono silence
+                let _ = client.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: audio/wav\r\n\r\n");
+                let _ = client.write_all(&wav);
+                if n == 1 {
+                    // Silent from now on, the connection still open.
+                    held.push(client);
+                }
+            }
+        });
+
+        let cancel = Arc::new(Cancel::default());
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .unwrap();
+        let (producer, mut consumer) = rtrb::RingBuffer::<f32>::new(48_000 * 2);
+        let net = tokio::sync::watch::Sender::new(network::NetState {
+            online: true,
+            ..Default::default()
+        });
+        let samples = Arc::new(AtomicU32::new(0));
+        let (drained, counted) = (cancel.clone(), samples.clone());
+        let drain = thread::spawn(move || {
+            while !drained.is_cancelled() {
+                while consumer.pop().is_ok() {
+                    counted.fetch_add(1, Ordering::Relaxed);
+                }
+                thread::sleep(Duration::from_millis(5));
+            }
+        });
+        decoder::spawn(decoder::Job {
+            url: url.parse().unwrap(),
+            public_only: false,
+            level: loudness::StationLevel::new(None, url.clone(), None, 48_000, 2, false),
+            format: output::OutputFormat {
+                sample_rate: 48_000,
+                channels: 2,
+            },
+            producer,
+            reporter: Reporter {
+                status: Arc::new(Status {
+                    state: Mutex::new(PlayerState::Idle),
+                    listener: Arc::new(|_| {}),
+                    now_playing: Mutex::new(NowPlaying::default()),
+                    now_playing_listener: Arc::new(|_| {}),
+                }),
+                controls: Arc::new(Controls::new()),
+                cancel: cancel.clone(),
+                stream: Arc::new(StreamMeta::default()),
+            },
+            cancel: cancel.clone(),
+            runtime: runtime.handle().clone(),
+            // Online and unchanged: the network watch has nothing to report.
+            net: net.subscribe(),
+        })
+        .unwrap();
+
+        // One second of the first connection, resampled to 48 kHz stereo.
+        let first = 96_000;
+        let deadline = Instant::now() + Duration::from_secs(40);
+        while Instant::now() < deadline && samples.load(Ordering::Relaxed) < 2 * first {
+            thread::sleep(Duration::from_millis(50));
+        }
+        cancel.cancel();
+        drain.join().unwrap();
+        let (got, connections) = (
+            samples.load(Ordering::Relaxed),
+            served.load(Ordering::SeqCst),
+        );
+        assert!(
+            got >= 2 * first,
+            "{got} samples, {connections} connections: no sound after the stall"
+        );
+    }
+
     /// A local station plays for 1 s, then its server stops for good: the player says whose
     /// fault it is, only when proven. With Internet: the station's. With no route at all
     /// (`unshare -rn`, `SOUNDFOLK_EXPECT=no-network`): the connection's. In a network namespace

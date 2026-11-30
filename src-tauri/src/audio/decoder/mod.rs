@@ -10,7 +10,8 @@
 //! as long as it takes when the network is down (sleep, Wi-Fi lost): the attempt starts as soon as
 //! it is back (see [`super::network`]). A connection still open across a network change or a
 //! sleep is dropped as soon as it stops receiving ([`watchdog`]), instead of waiting for the read
-//! timeout.
+//! timeout; any connection that leaves the decoder waiting for data longer than the read timeout
+//! is dropped and reopened too.
 //! After a failure, the user is told whose fault it is, **only when proven** (see
 //! [`super::failure`]): no network, no Internet access, a captive portal (waited for as long as it
 //! takes), or the station itself (its server stopped, the stream was removed…: retried, then given
@@ -43,7 +44,7 @@ use symphonia::core::meta::{MetadataOptions, MetadataRevision, StandardTag};
 use tokio::sync::watch;
 
 use self::convert::Converter;
-use self::watchdog::{Activity, Fired, NetGuard, Watchdog};
+use self::watchdog::{Activity, Fired, NetGuard, Reading, Watchdog, Watched};
 use super::failure::Failure;
 use super::icy::{IcyReader, TitleCallback};
 use super::loudness::StationLevel;
@@ -63,8 +64,16 @@ const BUFFER_BYTES: usize = 1024 * 1024;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// A live stream that delivers nothing for this long is considered dropped (it delivers several
 /// times per second; the buffers cover this gap). Catches what the network watch cannot see,
-/// like a gateway that dies with the link still up.
-const READ_TIMEOUT: Duration = Duration::from_secs(8);
+/// like a gateway that dies with the link still up. Applied by `stream-download` (it reconnects),
+/// to the wait for headers, and end to end by the [`watchdog`] (the decoder never waits longer
+/// for data, prefetch included). Never as reqwest's `read_timeout`: once expired, reqwest's body
+/// answers every later read with an instant error, which `stream-download` retried in a busy loop
+/// forever.
+const READ_TIMEOUT: Duration = if cfg!(test) {
+    Duration::from_secs(2)
+} else {
+    Duration::from_secs(8)
+};
 
 pub struct Job {
     pub url: Url,
@@ -101,6 +110,8 @@ enum End {
 enum Interrupt {
     Network,
     Wake,
+    /// The decoder waited too long for data.
+    Stalled,
 }
 
 impl std::fmt::Display for Interrupt {
@@ -108,6 +119,7 @@ impl std::fmt::Display for Interrupt {
         f.write_str(match self {
             Self::Network => "the network changed",
             Self::Wake => "the computer woke from sleep",
+            Self::Stalled => "the stream stopped sending data",
         })
     }
 }
@@ -194,8 +206,9 @@ struct OpenedStream {
     server: Option<String>,
     /// The stream can announce titles itself (ICY, or tags in an Ogg container).
     inband: bool,
-    /// Drops the connection if it stalls after a network change (stopped with the stream).
-    _watchdog: Option<Watchdog>,
+    /// Drops the connection if it stalls after a network change, or if the decoder waits too
+    /// long for data (stopped with the stream).
+    _watchdog: Watchdog,
     /// Stop cancels this connection's download, unblocking a read waiting for data.
     _cancel_hook: ScopedHook,
 }
@@ -214,7 +227,7 @@ fn stream_client(public_only: bool) -> Result<&'static Client, String> {
             // The stream is read as raw bytes (ICY blocks, range requests): never compressed.
             .no_gzip()
             .connect_timeout(CONNECT_TIMEOUT)
-            .read_timeout(READ_TIMEOUT)
+            // No `read_timeout`: see READ_TIMEOUT.
             // The client outlives sessions: a connection kept from one would be dead after a
             // network change. Each stream opens its own, as when the client was built per session.
             .pool_max_idle_per_host(0);
@@ -243,9 +256,13 @@ fn open_stream(
     // ── 1. Connection + network buffer ──────────────────────────────────────
     let progress = activity.clone();
     let connect = async {
-        let http = HttpStream::new(client.clone(), url.clone())
-            .await
-            .map_err(|e| Failure::connect(&e))?;
+        let http = tokio::time::timeout(
+            CONNECT_TIMEOUT + READ_TIMEOUT,
+            HttpStream::new(client.clone(), url.clone()),
+        )
+        .await
+        .map_err(|_| Failure::NoAnswer)?
+        .map_err(|e| Failure::connect(&e))?;
         tracing::debug!(
             ms = started.elapsed().as_millis() as u64,
             "HTTP headers received"
@@ -271,18 +288,21 @@ fn open_stream(
             MemoryStorageProvider,
             NonZeroUsize::new(BUFFER_BYTES).expect("BUFFER_BYTES > 0"),
         );
+        // Starts the download and returns: the prefetch is waited for by the first read, which
+        // the watchdog guards like any other.
         let reader = StreamDownload::from_stream(
             http,
             storage,
             Settings::default()
                 .prefetch_bytes(PREFETCH_BYTES)
+                .retry_timeout(READ_TIMEOUT)
                 .on_progress(move |_, _, _| progress.touch()),
         )
         .await
         .map_err(|e| Failure::Stopped(format!("cannot read the stream: {e}")))?;
         tracing::debug!(
             ms = started.elapsed().as_millis() as u64,
-            "prefetch complete"
+            "download started"
         );
         Ok::<_, Failure>((reader, mime, metaint, station, server))
     };
@@ -310,10 +330,20 @@ fn open_stream(
         return Err(End::Cancelled);
     }
     activity.touch();
-    let watchdog = guard
-        .as_ref()
-        .zip(opened_at)
-        .map(|(g, at)| Watchdog::spawn(runtime, g, at, activity, move || stop.cancel()));
+    let reading = Arc::new(Reading::new());
+    let watchdog = Watchdog::spawn(
+        runtime,
+        guard
+            .as_ref()
+            .zip(opened_at)
+            .map(|(g, at)| (g.net.clone(), at)),
+        guard.as_ref().map(|g| g.fired.clone()),
+        activity,
+        reading.clone(),
+        READ_TIMEOUT,
+        move || stop.cancel(),
+    );
+    let reader = Watched::new(reader, reading);
 
     // ── 2. Format detection ──────────────────────────────────────────────────
     let mut hint = Hint::new();

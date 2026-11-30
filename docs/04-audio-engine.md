@@ -54,6 +54,11 @@ HTTP ─▶ stream-download ─▶ ICY filter ─▶ symphonia ─▶ convert �
 * **Resilience:** if the stream drops *after* the first sound, it is reopened automatically (state `reconnecting`),
   with exponential backoff capped at 30 s. A failure on the very first connection is reported immediately (dead URL,
   unknown format…), unless the network is down.
+* **Stalls:** the decoder never waits more than 8 s (the read timeout) for data: past that, the connection is
+  dropped and reopened at once (`audio/decoder/watchdog.rs`), whatever the network watcher saw. Measured on the
+  decoder's side, so a sound output that stops taking samples is not mistaken for a stall. This guarantee does not
+  rely on the HTTP libraries: reqwest's own `read_timeout` is not used, because once expired its body answers every
+  read with an instant error, which `stream-download` retried in a busy loop at 100 % CPU, silent for good.
 * **Sleep and network changes:** a watcher (`audio/network.rs`, one check per second **only while a station plays**,
   parked otherwise) follows the local address of the default IPv4 / IPv6 routes — it changes on Wi-Fi ↔ Ethernet ↔ 4G
   switches, VPNs, new DHCP leases, and disappears when the network is lost — and detects a wake from sleep: the wall
