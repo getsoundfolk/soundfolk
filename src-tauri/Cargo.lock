@@ -4629,7 +4629,7 @@ dependencies = [
 
 [[package]]
 name = "soundfolk"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "base64 0.23.1",
  "block2",
@@ -4677,7 +4677,7 @@ dependencies = [
 
 [[package]]
 name = "soundfolk-nowplaying"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "ego-tree",
  "fastrand",
