@@ -319,7 +319,9 @@ mod tests {
             diagnose(&Failure::NoAnswer, runtime.handle(), &cancel),
             Verdict::Unknown
         );
-        assert!(start.elapsed() < Duration::from_millis(100));
+        // Far below INTERNET_CHECK_TIMEOUT, yet wide enough for a loaded machine (a 100 ms bound
+        // failed while the suite was compiling).
+        assert!(start.elapsed() < Duration::from_secs(1));
     }
 
     #[test]
