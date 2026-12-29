@@ -288,7 +288,7 @@ fn station_stats(conn: &Connection, days: Option<u32>) -> rusqlite::Result<Vec<S
         let artists: u32 = r.get(5)?;
         let unparsed: u32 = r.get(6)?;
         let hours = r.get::<_, i64>(7)?.max(0) as f64 / 3600.0;
-        let ratio = |num: f64, den: f64| (den > 0.0).then(|| num / den);
+        let ratio = |num: f64, den: f64| (den > 0.0).then_some(num / den);
         Ok(StationStats {
             station_id: r.get(0)?,
             name: r.get(1)?,
