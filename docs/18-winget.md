@@ -51,8 +51,15 @@ komac new Soundfolk.Soundfolk --version 0.2.3 \
   --short-description "Discover and listen to web radios from around the world"
 ```
 It asks the rest in the terminal: the long description (`longDescription` of `tauri.conf.json`), tags (`radio`,
-`internet-radio`, `music`), scope `user`. It fills in the installer's details itself. Then follow the pull request
-until it is merged: the bots comment when a check fails. From the next tag on, the job takes over.
+`internet-radio`, `music`), scope `user`. It fills in the installer's details itself.
+
+Komac has no option for the privacy link, which the moderators require (winget policy 1.5.1). Add it by hand to
+`Soundfolk.Soundfolk.locale.en-US.yaml`, on the pull request's branch, after `PublisherSupportUrl`:
+```yaml
+PrivacyUrl: https://github.com/getsoundfolk/soundfolk#privacy
+```
+Then follow the pull request until it is merged: the bots comment when a check fails. From the next tag on, the job
+takes over.
 
 **After the first merge:** add `winget install Soundfolk.Soundfolk` to the Windows section of [install.md](install.md), and the
 line to the share page's Get Soundfolk (16 §5.3).
