@@ -83,6 +83,13 @@ screen, no "Apply" button, no count of active filters.
 * Each picker has a search field.
 * The text box can set the chips itself (§6): most listeners never open a picker.
 
+**Order of work** (decided 2027-01-01): what the catalog's data allows comes first.
+* **First, without a server: Country and Language**, with the chip bar they share. Their fields are usable as they are.
+* **With the server: Genre**, which replaces the client-side list of §3.1. A genre covers many raw tags and the catalog
+  takes one per request, so a list in the app would silently miss stations; the server indexes the catalog with a
+  tag → genre table that can be corrected without a release. The chip itself does not change.
+* **With the server too: ad-free and station type**, which Radio-Browser does not provide.
+
 Everything else a filter would do is a **default**, so that nobody has to set it:
 * **Quality** (§3.2): of a station's copies, the highest bitrate is shown; an *HD* badge in the row.
 * **Working stations** (§3.3): first in the list; suspect ones stay, after them, with a warning.
@@ -99,6 +106,8 @@ Everything else a filter would do is a **default**, so that nobody has to set it
   search; the country filter answers "stations from my country" today.
 
 ### 3.1 Genres
+The client-side design, kept for reference: Genre now waits for the server (§3, order of work).
+
 One genre = one translated label + one catalog tag sent as a substring:
 `Jazz → jazz`, `Classical → classical`, `Electronic → electronic`, `Ambient → ambient`, `Lo-fi → lofi`,
 `News → news`, `Talk → talk`, `Hip-hop → hip hop`…
@@ -247,12 +256,15 @@ Matching happens in Rust, next to `NameQuery`, so that the folding rules (`catal
 - [ ] Tests: parameters per filter combination, relevance order, sanitising.
 
 **Frontend** (`DiscoverPanel.svelte`, `catalogSearch.svelte.ts`, `StationRow.svelte`, `StationSheet.svelte`, `api.ts`)
-- [ ] Chip bar under the search box: Genre, Country, Language; each picker searchable.
-- [ ] Genre list with translations.
+- [ ] Chip bar under the search box: Country, Language; each picker searchable.
 - [ ] Result row (§4): logo or initial tile, cleaned name, genres and country, *HD* badge, short warning, row click
   plays, ⓘ and right-click open the sheet.
 - [ ] Station sheet for any station, with the other streams (§4.2).
 - [ ] Empty-result message naming the most restrictive filter.
+
+**With the server** (§3, order of work)
+- [ ] Genre chip, with translated labels.
+- [ ] Ad-free and station type filters.
 
 **Later**
 - [ ] Text that understands filters (§6).
