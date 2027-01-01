@@ -99,8 +99,8 @@ const MAX_SCHEDULED: usize = 5;
 /// Without an end time, a start older than this is not trusted to validate a learned offset.
 const MAX_UNBOUNDED_TRACK: SignedDuration = SignedDuration::from_hours(6);
 /// How long after a scheduled change a page still giving the previous track is taken as late
-/// (Radio France's is, by 14 to 25 s), not as a track running over.
-const LATE_PAGE: SignedDuration = SignedDuration::from_secs(60);
+/// (Radio France's is, by 6 to 34 s), not as a track running over.
+const LATE_PAGE: SignedDuration = SignedDuration::from_secs(45);
 
 pub struct Tracker {
     policy: Policy,
@@ -578,9 +578,9 @@ mod tests {
         let plan = tracker.on_snapshot(timed(A, &[later]), at, None);
         assert_eq!(titles(&plan), ["A", "B"]);
 
-        // Still A more than a minute after the change: the page is right.
+        // Still A more than 45 s after the change: the page is right.
         let (mut tracker, _) = started();
-        let plan = tracker.on_snapshot(timed(A, &[B]), ts("2027-01-01T12:04:03Z"), None);
+        let plan = tracker.on_snapshot(timed(A, &[B]), ts("2027-01-01T12:03:48Z"), None);
         assert_eq!(titles(&plan), ["A"]);
     }
 

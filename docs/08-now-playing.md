@@ -158,8 +158,8 @@ A crate with **no I/O**, so a server daemon or WebAssembly can reuse it: the hos
   duration; the next request is 5 s after it. Upcoming tracks are **scheduled ahead** and shown on time without a
   request; the request after each change confirms it (live shows, schedule changes). About one request per track.
 * **Track running over** (page unchanged after the expected end): 15 s, 30 s, then every 60 s.
-* **Late page**: for 60 s after a scheduled change, a page still giving the previous track does not bring it back
-  (Radio France's API is 14 to 25 s late), unless it gives that track an end still to come. After that, it is right.
+* **Late page**: for 45 s after a scheduled change, a page still giving the previous track does not bring it back
+  (Radio France's API is 6 to 34 s late), unless it gives that track an end still to come. After that, it is right.
 * **Nothing known**: every 30 s (or the recipe's hint), slowing by half while nothing changes, up to 60 s.
 * The title changes when the listener **hears** the new track: start + 3 s of estimated audio latency. Until then,
   gaps between tracks included, the previous title stays.
