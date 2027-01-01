@@ -148,6 +148,14 @@ listening stats must be crossed with the sessions.
   login, ~157 MB window open (the web views drawn without the GPU on Linux: −22 MB, `SOUNDFOLK_GPU_RENDERING=1` undoes it).
 - [ ] Meet the target after the window has been opened once: 68 MB once closed again, since WebKit's network process
   is stopped (`memory.rs`). The app process keeps ~26 MB from the web view: Mesa, WebKit code pages, heap in use.
+- [ ] Memory target checked by the CI: the app launched with `--hidden` under Xvfb, playing a stream served locally,
+  fails above 50 MB. Alone on the machine it reads ~46 MB, not 41 (`docs/02-architecture.md` §6): little margin.
+- [ ] Reload the page when WebKit's web process crashes, instead of leaving a blank window (the music plays on: it is
+  in the app process). To check: WebKitGTK's `web-process-terminated` signal, and the equivalents elsewhere.
+- [ ] Measure memory on Windows and macOS, window closed, open, then closed again: only Linux has been measured.
+- [ ] A core crate without Tauri (`soundfolk-core`, next to `crates/nowplaying`), moved module by module, starting with
+  the database, the catalog and the recipes: tested without a web view, and reused by the mobile apps. Still one
+  process: a separate one for the interface was weighed and set aside (high cost, memory gain mostly on Linux).
 
 **UI pattern to reuse**: ordered sources (drag to reorder, a switch each, a type badge, "a disabled source is never
 queried") — for "Find this track on" or recipe sources. If lyrics come one day, LRCLIB plain text is enough (no
