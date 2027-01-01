@@ -6,6 +6,7 @@
 
 #![cfg(any(target_os = "linux", test))]
 
+#[cfg(target_os = "linux")]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -15,6 +16,7 @@ const WINDOW: Duration = Duration::from_secs(60);
 const MAX_RELOADS: usize = 3;
 
 /// Whether the main window's page was left blank: closing that window then frees it.
+#[cfg(target_os = "linux")]
 static MAIN_PAGE_DEAD: AtomicBool = AtomicBool::new(false);
 
 #[cfg(target_os = "linux")]
