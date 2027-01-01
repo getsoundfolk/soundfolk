@@ -426,6 +426,12 @@ jobs:
           node-version: 26
           package-manager-cache: false # see the Linux job
 
+      # Apart from the signing step: apt runs without the key.
+      - name: Install minisign
+        if: steps.setup.outputs.ready == 'true'
+        timeout-minutes: 10
+        run: .github/scripts/apt-install.sh minisign
+
       - name: Sign the packages
         if: steps.setup.outputs.ready == 'true'
         env:
@@ -435,8 +441,6 @@ jobs:
         run: |
           # The Tauri CLI of package-lock.json, nothing else.
           npm ci --ignore-scripts
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends minisign
           # The key the app trusts (tauri.conf.json) must be the one that signs: else every update
           # fails. Checked with minisign, apart from the CLI that signed.
           jq -r .plugins.updater.pubkey src-tauri/tauri.conf.json | base64 -d > "$RUNNER_TEMP/updater.pub"
