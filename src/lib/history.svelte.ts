@@ -20,7 +20,6 @@ class HistoryStore {
       : null,
   );
 
-  /** Reads the last track logged. A failure is shown in `area`. */
   /** Follows the title on air, from a component's setup: the backend logs a title before
    *  announcing it, so the player's ♥ then finds it here. */
   followOnAir(area: ErrorArea = 'history') {
@@ -30,6 +29,7 @@ class HistoryStore {
     });
   }
 
+  /** Reads the last track logged. A failure is shown in `area`. */
   async refreshLatest(area: ErrorArea = 'history') {
     try {
       this.latest = (await api.getListeningHistory(1, null))[0] ?? null;
