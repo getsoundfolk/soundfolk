@@ -61,6 +61,10 @@ use crate::http::{self, public_net};
 const PREFETCH_BYTES: u64 = 16 * 1024;
 /// Size of the stream's circular buffer (~1 min at 128 kbit/s).
 const BUFFER_BYTES: usize = 1024 * 1024;
+/// How long the decoder sleeps when the ring buffer is full, before it looks for room again. Each
+/// sleep is a wake-up of the processor for as long as the station plays; the buffer holds two
+/// seconds of sound, so this can be far longer than an audio callback.
+const BUFFER_FULL_WAIT: Duration = Duration::from_millis(20);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// A live stream that delivers nothing for this long is considered dropped (it delivers several
 /// times per second; the buffers cover this gap). Catches what the network watch cannot see,
@@ -592,7 +596,7 @@ fn clean(text: &str) -> Option<String> {
     (!text.is_empty()).then(|| text.to_owned())
 }
 
-/// Pushes all samples; waits (in 5 ms steps) when the ring buffer is full, which naturally
+/// Pushes all samples; waits (in steps of [`BUFFER_FULL_WAIT`]) when the ring buffer is full, which naturally
 /// paces decoding — and therefore the download — to actual playback.
 /// Returns `false` if the session was cancelled in the meantime.
 fn push_blocking(producer: &mut Producer<f32>, mut samples: &[f32], cancel: &Cancel) -> bool {
@@ -602,9 +606,44 @@ fn push_blocking(producer: &mut Producer<f32>, mut samples: &[f32], cancel: &Can
             if cancel.is_cancelled() || producer.is_abandoned() {
                 return false;
             }
-            thread::sleep(Duration::from_millis(5));
+            thread::sleep(BUFFER_FULL_WAIT);
         }
         samples = rest;
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_full_buffer_is_waited_for_and_no_sample_is_lost() {
+        let (mut producer, mut consumer) = rtrb::RingBuffer::<f32>::new(100);
+        let samples: Vec<f32> = (0..1_000).map(|n| n as f32).collect();
+        let sent = samples.clone();
+        let pushing =
+            thread::spawn(move || push_blocking(&mut producer, &sent, &Cancel::default()));
+        let mut heard = Vec::new();
+        let started = std::time::Instant::now();
+        while heard.len() < samples.len() && started.elapsed() < Duration::from_secs(10) {
+            match consumer.pop() {
+                Ok(sample) => heard.push(sample),
+                Err(_) => thread::sleep(Duration::from_millis(1)),
+            }
+        }
+        assert!(pushing.join().unwrap());
+        assert_eq!(heard, samples);
+    }
+
+    #[test]
+    fn a_stop_ends_the_wait_for_a_full_buffer() {
+        let (mut producer, _consumer) = rtrb::RingBuffer::<f32>::new(10);
+        let cancel = Arc::new(Cancel::default());
+        let stop = cancel.clone();
+        let pushing = thread::spawn(move || push_blocking(&mut producer, &[0.0; 20], &cancel));
+        thread::sleep(Duration::from_millis(50));
+        stop.cancel();
+        assert!(!pushing.join().unwrap());
+    }
 }

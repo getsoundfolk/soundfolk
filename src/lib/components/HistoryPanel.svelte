@@ -3,7 +3,7 @@
   import { writeText } from '@tauri-apps/plugin-clipboard-manager';
   import { rovingKeydown } from '../a11y';
   import { api, errorMessage, type HistoryEntry, type LikedTrack } from '../api';
-  import { dayLabel, utc } from '../days';
+  import { clockTime, dayLabel, utc } from '../days';
   import { errors } from '../errors.svelte';
   import { history } from '../history.svelte';
   import { player } from '../player.svelte';
@@ -134,11 +134,9 @@
     return result;
   });
 
-  const time = (r: Row) =>
-    r.at.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
   const meta = (r: Row) =>
     // A station whose name was never known shows nothing rather than "Unknown" (06 §7).
-    [r.artist, r.station_name, time(r)].filter(Boolean).join(' · ');
+    [r.artist, r.station_name, clockTime(r.at)].filter(Boolean).join(' · ');
 
   function notify(message: string, ms = 1800) {
     toast = message;
@@ -235,6 +233,7 @@
       <h3 class={styles.day}>{group.label}</h3>
       <ul class={styles.list}>
         {#each group.rows as row (row.id)}
+          {const details = $derived(meta(row))}
           <li class={styles.row}>
             <button
               class={styles.like}
@@ -250,7 +249,7 @@
             <!-- svelte-ignore a11y_no_static_element_interactions -->
             <div class={styles.text} title="Double-click to copy" ondblclick={() => copyTitle(row)}>
               <p class={styles.title} title={row.title}>{row.title}</p>
-              <p class={styles.meta} title={meta(row)}>{meta(row)}</p>
+              <p class={styles.meta} title={details}>{details}</p>
             </div>
 
             <TrackMenu

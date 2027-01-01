@@ -70,8 +70,9 @@ measuring while the switch is off, so turning it on applies a known level at onc
 
 * **Loudness, not peak or RMS:** ITU-R BS.1770 K-weighting (the filter behind LUFS), so a bass-heavy station is not
   judged louder than it sounds. Crate: [`ebur128`](https://crates.io/crates/ebur128) (pure Rust, MIT/Apache, a port
-  of libebur128), modes `S` (short-term, 3 s window) and `SAMPLE_PEAK`. Cost: two biquads per channel and a running
-  sum, negligible next to decoding.
+  of libebur128), mode `M`. The short-term loudness (3 s window) is averaged from the energy of its 100 ms blocks: the
+  crate's own reads the three seconds again at each step, which made the measure five times as costly.
+  Cost: two biquads per channel and a running sum, negligible next to decoding.
 * **Gating:** blocks below −50 LUFS (silence, gaps between tracks, a stream that stalls) are ignored, as in R128's
   absolute gate. A relative gate (−10 LU below the running level, as R128) keeps a quiet talk segment from pulling the
   gain up between two songs.

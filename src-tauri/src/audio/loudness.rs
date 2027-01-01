@@ -51,6 +51,7 @@ const FIRST_VALUE: Duration = Duration::from_millis(1500);
 /// Length of the momentary and short-term windows: values read before are incomplete.
 const MOMENTARY_WINDOW: Duration = Duration::from_millis(400);
 const SHORT_TERM_WINDOW: Duration = Duration::from_secs(3);
+const SHORT_TERM_BLOCKS: usize = (SHORT_TERM_WINDOW.as_millis() / BLOCK.as_millis()) as usize;
 /// Peak taken into account for the headroom.
 const PEAK_WINDOW_BLOCKS: usize = 100;
 
@@ -194,6 +195,35 @@ impl LevelMemory for WriteBehind {
     }
 }
 
+/// The loudness of the last [`SHORT_TERM_WINDOW`], from the energy of each block in it. Same value
+/// as `EbuR128::loudness_shortterm`, which reads the whole window again each time it is asked: ten
+/// times a second, that cost more than the rest of the measure.
+struct ShortTerm {
+    /// Energy of each recent block (its LUFS as a linear value).
+    blocks: [f64; SHORT_TERM_BLOCKS],
+    index: usize,
+}
+
+impl ShortTerm {
+    fn new() -> Self {
+        Self {
+            blocks: [0.0; SHORT_TERM_BLOCKS],
+            index: 0,
+        }
+    }
+
+    /// Adds a block, given its loudness in LUFS (−∞: digital silence).
+    fn push(&mut self, lufs: f64) {
+        self.blocks[self.index] = 10f64.powf(lufs / 10.0);
+        self.index = (self.index + 1) % SHORT_TERM_BLOCKS;
+    }
+
+    /// LUFS; −∞ when every block is silent.
+    fn loudness(&self) -> f64 {
+        10.0 * (self.blocks.iter().sum::<f64>() / SHORT_TERM_BLOCKS as f64).log10()
+    }
+}
+
 /// What the estimate is doing.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Phase {
@@ -208,6 +238,7 @@ enum Phase {
 /// Measures the samples and applies the station gain (see the module).
 pub struct Leveler {
     meter: Option<EbuR128>,
+    short_term: ShortTerm,
     channels: usize,
     frames_per_block: usize,
     /// Frames fed into the current block.
@@ -249,7 +280,7 @@ impl Leveler {
         guess: f64,
     ) -> Self {
         let meter = u32::try_from(channels).ok().and_then(|c| {
-            EbuR128::new(c, sample_rate, Mode::S)
+            EbuR128::new(c, sample_rate, Mode::M)
                 .inspect_err(|e| tracing::warn!("no loudness meter: {e:?}"))
                 .ok()
         });
@@ -270,6 +301,7 @@ impl Leveler {
         };
         let mut leveler = Self {
             meter,
+            short_term: ShortTerm::new(),
             channels: channels.max(1),
             frames_per_block: (sample_rate as usize / 10).max(1),
             block_fill: 0,
@@ -388,6 +420,11 @@ impl Leveler {
         self.peak_index = (self.peak_index + 1) % self.peaks.len();
         self.fed += BLOCK;
         if let Some(meter) = &self.meter {
+            // Every block counts, while the station is learned too: the window must be full when
+            // its level starts to be followed.
+            if let Ok(value) = meter.loudness_window(BLOCK.as_millis() as u32) {
+                self.short_term.push(value);
+            }
             match self.phase {
                 Phase::First { .. } | Phase::Learning if self.fed >= MOMENTARY_WINDOW => {
                     if let Ok(value) = meter.loudness_momentary() {
@@ -395,9 +432,7 @@ impl Leveler {
                     }
                 }
                 Phase::Steady if self.fed >= SHORT_TERM_WINDOW => {
-                    if let Ok(value) = meter.loudness_shortterm() {
-                        self.follow(value);
-                    }
+                    self.follow(self.short_term.loudness());
                 }
                 _ => {}
             }
@@ -819,6 +854,39 @@ mod tests {
             measured_secs: 600.0,
         };
         Leveler::new(RATE, 2, true, Some(stored), DEFAULT_GUESS_LUFS)
+    }
+
+    #[test]
+    fn the_short_term_loudness_is_the_standard_one() {
+        for rate in [44_100, 48_000] {
+            let mut leveler = Leveler::new(rate, 2, true, None, DEFAULT_GUESS_LUFS);
+            let mut meter = EbuR128::new(2, rate, Mode::S).unwrap();
+            let block = rate as usize / 10 * 2;
+            for i in 0..80 {
+                // Louder and quieter from block to block, with a silence longer than the window.
+                let amplitude = if (30..65).contains(&i) {
+                    0.0
+                } else {
+                    0.05 + 0.01 * (i * 7 % 20) as f32
+                };
+                let mut samples: Vec<f32> = (0..block)
+                    .map(|n| ((n / 2) as f32 * 0.13).sin() * amplitude)
+                    .collect();
+                meter.add_frames_f32(&samples).unwrap();
+                leveler.process(&mut samples, true);
+                if i < 29 {
+                    continue; // the window is not full yet
+                }
+                let (ours, standard) = (
+                    leveler.short_term.loudness(),
+                    meter.loudness_shortterm().unwrap(),
+                );
+                assert!(
+                    ours == standard || (ours - standard).abs() < 1e-6,
+                    "block {i} at {rate} Hz: {ours}, not {standard}"
+                );
+            }
+        }
     }
 
     #[test]
