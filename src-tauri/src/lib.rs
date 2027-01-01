@@ -35,6 +35,7 @@ mod tray;
 #[cfg(desktop)]
 mod updates;
 mod volume;
+mod web_crash;
 mod windows;
 
 use std::path::PathBuf;

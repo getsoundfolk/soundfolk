@@ -184,6 +184,8 @@ pub fn open_main_window(app: &tauri::AppHandle) -> tauri::Result<tauri::WebviewW
         .background_color(background(light))
         .initialization_script(theme_script(light))
         .build()?;
+    #[cfg(target_os = "linux")]
+    crate::web_crash::reload_page(&window);
     let geometry = *app
         .state::<WindowGeometry>()
         .0

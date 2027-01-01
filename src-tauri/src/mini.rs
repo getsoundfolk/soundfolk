@@ -141,6 +141,8 @@ pub fn open(app: &AppHandle, remembered: &Remembered) -> tauri::Result<()> {
         }) {
             tracing::debug!("mini player: web view size request kept: {e}");
         }
+        #[cfg(target_os = "linux")]
+        crate::web_crash::reload_page(&window);
         if let Some(position) = placement(app, &window, remembered.position, (width, height))
             && let Err(e) = window.set_position(position)
         {

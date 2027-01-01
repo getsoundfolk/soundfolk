@@ -155,8 +155,9 @@ listening stats must be crossed with the sessions.
   is stopped (`memory.rs`). The app process keeps ~26 MB from the web view: Mesa, WebKit code pages, heap in use.
 - [ ] Memory target checked by the CI: the app launched with `--hidden` under Xvfb, playing a stream served locally,
   fails above 50 MB. Alone on the machine it reads ~46 MB, not 41 (`docs/02-architecture.md` §6): little margin.
-- [ ] Reload the page when WebKit's web process crashes, instead of leaving a blank window (the music plays on: it is
-  in the app process). To check: WebKitGTK's `web-process-terminated` signal, and the equivalents elsewhere.
+- [x] Reload the page when WebKit's web process crashes, instead of leaving a blank window (the music plays on: it is
+  in the app process): `web_crash.rs` on Linux, at most three times a minute; Tauri does it on macOS.
+- [ ] The same on Windows: WebView2's `ProcessFailed` event, through `webview2-com` (a new direct dependency).
 - [ ] Measure memory on Windows and macOS, window closed, open, then closed again: only Linux has been measured.
 - [ ] A core crate without Tauri (`soundfolk-core`, next to `crates/nowplaying`), moved module by module, starting with
   the database, the catalog and the recipes: tested without a web view, and reused by the mobile apps. Still one
