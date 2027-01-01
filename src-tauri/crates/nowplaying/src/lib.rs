@@ -60,6 +60,9 @@ pub struct Snapshot {
     pub current: Option<RawTrack>,
     /// Coming up, in order.
     pub next: Vec<RawTrack>,
+    /// How long the current track can last at most, when its end is not known: what follows (a
+    /// jingle, a show) is not a track, and others may come before it.
+    pub current_at_most: Option<SignedDuration>,
     /// Name of the show on air, if the page gives it.
     pub show: Option<String>,
 }

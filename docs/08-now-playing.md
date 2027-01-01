@@ -83,7 +83,11 @@ next_title = "Nino"
 * A recipe declaring a newer `schema` than the app reads is skipped, not an error.
 * `separator` (html and json) splits a `text` that is not written with a dash: `text = "line"`, `separator = " • "`
   for `"Artist • Title"`. It splits at the first one, in the `next` tracks too. A text without it is not a track (a
-  show, a slogan). It needs `schema = 2`; other recipes stay at `schema = 1`, which older apps read.
+  show, a slogan).
+* `end` (html and json) is when the track ends, in the same formats as `start`, for a page that gives no duration:
+  `end = "endTime"`. It matters when the page does not announce the next track. An end that makes no sense (before the
+  start, 12 hours later) is left out.
+* `separator` and `end` need `schema = 2`; other recipes stay at `schema = 1`, which older apps read.
 * A recipe's **id** is its file name without `.toml`. Layers, highest first: local, shared, bundled. A recipe
   replaces the ones with the same id below it, whatever their `match` says; otherwise the first layer whose recipe
   matches wins. A local file that does not load is reported, and the recipe below it stays in use.
@@ -160,6 +164,9 @@ A crate with **no I/O**, so a server daemon or WebAssembly can reuse it: the hos
 * **Track running over** (page unchanged after the expected end): 15 s, 30 s, then every 60 s.
 * **Late page**: for 45 s after a scheduled change, a page still giving the previous track does not bring it back
   (Radio France's API is 6 to 34 s late), unless it gives that track an end still to come. After that, it is right.
+* **Next entry ignored** (a jingle, a show) and no duration: other tracks may come before it, so its start is only the
+  latest end. Read as when nothing is known, and once more 5 s after that start. FIP announces its evening show all
+  afternoon.
 * **Nothing known**: every 30 s (or the recipe's hint), slowing by half while nothing changes, up to 60 s.
 * The title changes when the listener **hears** the new track: start + 3 s of estimated audio latency. Until then,
   gaps between tracks included, the previous title stays.

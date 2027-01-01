@@ -27,6 +27,13 @@
                 "null"
               ]
             },
+            "end": {
+              "description": "End time, in the same formats as `start`, for a page that gives no duration. Needs `start`\nand `schema = 2`.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "item": {
               "description": "The element holding the track on air; the whole document when absent.",
               "type": [
@@ -104,6 +111,13 @@
             },
             "duration": {
               "description": "Duration: seconds, `MM:SS` or ISO 8601.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "end": {
+              "description": "End time, in the same formats as `start`, for a page that gives no duration. Needs `start`\nand `schema = 2`.",
               "type": [
                 "string",
                 "null"
@@ -300,7 +314,7 @@
       "type": "string"
     },
     "schema": {
-      "description": "Recipe format version: 1, or 2 for a recipe using `separator` (older apps skip it).",
+      "description": "Recipe format version: 1, or 2 for a recipe using `separator` or `end` (older apps skip it).",
       "format": "uint32",
       "minimum": 0,
       "type": "integer"

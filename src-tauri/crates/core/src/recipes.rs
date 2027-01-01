@@ -426,6 +426,7 @@ artist = ""       # inside the item, e.g. ".artist"
 title = ""        # or text = "…" when the page shows "Artist - Title" in one piece
 # start = ""      # when the track started: Unix time, ISO 8601 or the station's local HH:MM
 # duration = ""   # seconds, MM:SS or ISO 8601
+# end = ""        # when it ends, without a duration; needs schema = 2
 # next = ""       # the upcoming tracks, in order, read with the same fields
 "#,
         name = t.name,

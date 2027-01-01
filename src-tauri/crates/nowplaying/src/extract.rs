@@ -38,12 +38,13 @@ pub fn read(recipe: &Recipe, page: &str) -> Result<Snapshot, ExtractError> {
     if snapshot.current.as_ref().is_some_and(ignored) {
         snapshot.current = None;
     }
-    // An ignored next track (a jingle, a time signal) still says when the current one ends.
-    if let (Some(current), Some(first)) = (&mut snapshot.current, snapshot.next.first())
+    // An ignored next track (a jingle, a show hours away) only says when the current one ends at
+    // the latest: other tracks may come before it.
+    if let (Some(current), Some(first)) = (&snapshot.current, snapshot.next.first())
         && current.duration.is_none()
         && ignored(first)
     {
-        current.duration = gap(current.start, first.start);
+        snapshot.current_at_most = gap(current.start, first.start);
     }
     snapshot.next.retain(|t| !ignored(t));
     Ok(snapshot)
@@ -71,6 +72,12 @@ fn gap(from: Option<Start>, to: Option<Start>) -> Option<SignedDuration> {
         _ => return None,
     };
     gap.is_positive().then_some(gap)
+}
+
+/// The duration from `start` to `end`. A longer one is an end before the start on a 24-hour clock,
+/// or a mistake: no track lasts 12 hours.
+fn until_end(start: Option<Start>, end: Option<Start>) -> Option<SignedDuration> {
+    gap(start, end).filter(|d| *d < SignedDuration::from_hours(12))
 }
 
 /// Reads the page as `extract` says. Selectors and patterns are compiled on the first read and
@@ -182,6 +189,7 @@ pub(crate) struct HtmlFields {
     text: Option<HtmlField>,
     start: Option<HtmlField>,
     duration: Option<HtmlField>,
+    end: Option<HtmlField>,
     cover: Option<HtmlField>,
     show: Option<HtmlField>,
     next: Option<Selector>,
@@ -198,6 +206,7 @@ impl HtmlFields {
             text: field(&f.text)?,
             start: field(&f.start)?,
             duration: field(&f.duration)?,
+            end: field(&f.end)?,
             cover: field(&f.cover)?,
             show: field(&f.show)?,
             next: selector(&f.next)?,
@@ -206,12 +215,16 @@ impl HtmlFields {
 
     fn track(&self, scope: ElementRef<'_>) -> Option<RawTrack> {
         let get = |field: &Option<HtmlField>| field.as_ref().and_then(|f| f.value(scope));
+        let time = |field| get(field).and_then(|s| parse_start(&s));
+        let start = time(&self.start);
         let track = raw_track(
             get(&self.artist),
             get(&self.title),
             get(&self.text),
-            get(&self.start).and_then(|s| parse_start(&s)),
-            get(&self.duration).and_then(|d| parse_duration(&d)),
+            start,
+            get(&self.duration)
+                .and_then(|d| parse_duration(&d))
+                .or_else(|| until_end(start, time(&self.end))),
             get(&self.cover),
         );
         (!track.is_empty()).then_some(track)
@@ -235,6 +248,7 @@ fn read_html(fields: &HtmlFields, page: &str) -> Snapshot {
         current,
         next,
         show,
+        ..Snapshot::default()
     }
 }
 
@@ -286,22 +300,28 @@ fn read_json(fields: &Fields, page: &str) -> Result<Snapshot, ExtractError> {
         current,
         next,
         show,
+        ..Snapshot::default()
     })
 }
 
 fn json_track(fields: &Fields, item: &Value) -> Option<RawTrack> {
     let get = |path: &Option<String>| path.as_deref().and_then(|p| lookup(item, p));
     let text = |path: &Option<String>| get(path).and_then(json_text);
-    let start = get(&fields.start).and_then(|v| match v {
-        Value::Number(n) => n.as_f64().and_then(start_from_number),
-        Value::String(s) => parse_start(s),
-        _ => None,
-    });
-    let duration = get(&fields.duration).and_then(|v| match v {
-        Value::Number(n) => n.as_f64().and_then(duration_from_secs),
-        Value::String(s) => parse_duration(s),
-        _ => None,
-    });
+    let time = |path: &Option<String>| {
+        get(path).and_then(|v| match v {
+            Value::Number(n) => n.as_f64().and_then(start_from_number),
+            Value::String(s) => parse_start(s),
+            _ => None,
+        })
+    };
+    let start = time(&fields.start);
+    let duration = get(&fields.duration)
+        .and_then(|v| match v {
+            Value::Number(n) => n.as_f64().and_then(duration_from_secs),
+            Value::String(s) => parse_duration(s),
+            _ => None,
+        })
+        .or_else(|| until_end(start, time(&fields.end)));
     let track = raw_track(
         text(&fields.artist),
         text(&fields.title),
@@ -531,11 +551,11 @@ next = "next"
             assert_eq!(snapshot.next.len(), 1);
         }
 
-        // A show coming up still says when the current track ends.
+        // A show coming up still says when the current track ends at the latest.
         let snapshot = read(&recipe, &page("A • B", "Ici on parle d'ici")).unwrap();
         assert!(snapshot.next.is_empty());
         assert_eq!(
-            snapshot.current.unwrap().duration,
+            snapshot.current_at_most,
             Some(SignedDuration::from_secs(270))
         );
 
@@ -566,7 +586,7 @@ separator = " / "
     }
 
     #[test]
-    fn ignored_next_track_still_ends_the_current_one() {
+    fn ignored_next_track_bounds_the_current_one() {
         let recipe = crate::recipe::Recipe::from_toml(
             r#"schema = 1
 name = "LibreTime"
@@ -591,11 +611,78 @@ next = "next"
         let snapshot = read(&recipe, &page("top 10h")).unwrap();
         assert!(snapshot.next.is_empty());
         assert_eq!(
-            snapshot.current.unwrap().duration,
+            snapshot.current_at_most,
             Some(SignedDuration::from_secs(128))
         );
-        // A next track that is kept gives the end itself: no duration made up.
-        let snapshot = read(&recipe, &page("Nino")).unwrap();
+        // Other tracks may come before it: no duration made up.
         assert_eq!(snapshot.current.unwrap().duration, None);
+        // A next track that is kept gives the end itself.
+        let snapshot = read(&recipe, &page("Nino")).unwrap();
+        assert_eq!(snapshot.current_at_most, None);
+        assert_eq!(snapshot.current.unwrap().duration, None);
+    }
+
+    #[test]
+    fn json_end_gives_the_duration() {
+        let recipe = crate::recipe::Recipe::from_toml(
+            r#"schema = 2
+name = "FIP"
+match = { streams = ["example.org/live"] }
+fetch = { url = "https://example.org/live" }
+ignore = ["^La radio - "]
+[extract]
+type = "json"
+item = "now"
+title = "title"
+artist = "artist"
+start = "start"
+end = "end"
+next = "next"
+"#,
+        )
+        .unwrap();
+        // FIP at 16:05: the next entry is the show of 19:00, other tracks come before it.
+        let page = |end: &str| {
+            format!(
+                r#"{{"now": {{"title": "Freeway", "artist": "Vince Guaraldi",
+                "start": 1798815694, "end": {end}}},
+                "next": [{{"title": "Club Jazzafip", "artist": "La radio",
+                "start": 1798826400, "end": 1798830000}}]}}"#
+            )
+        };
+        let snapshot = read(&recipe, &page("1798815916")).unwrap();
+        assert_eq!(snapshot.current_at_most, None);
+        assert_eq!(
+            snapshot.current.unwrap().duration,
+            Some(SignedDuration::from_secs(222))
+        );
+        // No end, or one that makes no sense: unknown, but before the show.
+        for end in ["null", "1798815694", "1798815000", "1798915694"] {
+            let snapshot = read(&recipe, &page(end)).unwrap();
+            assert_eq!(snapshot.current.unwrap().duration, None, "{end}");
+            assert_eq!(
+                snapshot.current_at_most,
+                Some(SignedDuration::from_secs(10_706)),
+                "{end}"
+            );
+        }
+    }
+
+    #[test]
+    fn html_end_gives_the_duration() {
+        let fields = Fields {
+            title: Some("b".into()),
+            start: Some(".from".into()),
+            end: Some(".to".into()),
+            ..Fields::default()
+        };
+        let duration = |to: &str| {
+            let page = format!("<i class=from>23:58:00</i><b>Nino</b><i class=to>{to}</i>");
+            let snapshot = extract(&Extract::Html(fields.clone()), &page).unwrap();
+            snapshot.current.unwrap().duration
+        };
+        assert_eq!(duration("00:03:00"), Some(SignedDuration::from_secs(300)));
+        // Just before the start: not a track of almost a day.
+        assert_eq!(duration("23:57:58"), None);
     }
 }
