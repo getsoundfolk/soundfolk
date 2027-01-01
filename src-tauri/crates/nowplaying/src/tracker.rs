@@ -98,6 +98,9 @@ pub struct Plan {
 const MAX_SCHEDULED: usize = 5;
 /// Without an end time, a start older than this is not trusted to validate a learned offset.
 const MAX_UNBOUNDED_TRACK: SignedDuration = SignedDuration::from_hours(6);
+/// How long after a scheduled change a page still giving the previous track is taken as late
+/// (Radio France's is, by 14 to 25 s), not as a track running over.
+const LATE_PAGE: SignedDuration = SignedDuration::from_secs(60);
 
 pub struct Tracker {
     policy: Policy,
@@ -105,6 +108,8 @@ pub struct Tracker {
     offset: Option<Offset>,
     last_key: Option<String>,
     last_fetch: Option<Timestamp>,
+    /// The changes of the last plan, shown or still to come.
+    planned: Vec<Scheduled>,
     idle_steps: u32,
     overrun_steps: u32,
     failures: u32,
@@ -128,6 +133,7 @@ impl Tracker {
             offset,
             last_key: None,
             last_fetch: None,
+            planned: Vec::new(),
             idle_steps: 0,
             overrun_steps: 0,
             failures: 0,
@@ -164,7 +170,7 @@ impl Tracker {
         };
         let key = key_of(&current_raw);
         let changed = self.last_key.as_deref() != Some(key.as_str());
-        self.last_key = Some(key);
+        self.last_key = Some(key.clone());
 
         let seen_change_since = previous_fetch.filter(|_| changed);
         self.resolve_offset(
@@ -220,6 +226,14 @@ impl Tracker {
             .and_then(|t| t.started_at)
             .or_else(|| current.ends_at())
             .map(|b| b + latency);
+        // A page that says the track goes on is believed; otherwise it may just be late.
+        if boundary.is_none_or(|b| b <= fetched_at)
+            && let Some(shown) = self.moved_on_from(&key, fetched_at)
+        {
+            publish = self.planned[shown..].to_vec();
+        } else {
+            self.planned = publish.clone();
+        }
         let wait = match boundary {
             Some(boundary) if boundary > fetched_at => {
                 self.overrun_steps = 0;
@@ -241,6 +255,19 @@ impl Tracker {
             publish,
             next_fetch: self.limit(fetched_at, fetched_at + wait),
         }
+    }
+
+    /// The planned change on air at `now`, when the track `key` was shown before it and it came
+    /// less than [`LATE_PAGE`] ago.
+    fn moved_on_from(&self, key: &str, now: Timestamp) -> Option<usize> {
+        let is_key = |s: &Scheduled| {
+            let track = &s.on_air.current;
+            key_from(track.artist.as_deref(), Some(&track.title)) == key
+        };
+        let shown = self.planned.iter().rposition(|s| s.at <= now)?;
+        let recent = now.duration_since(self.planned[shown].at) <= LATE_PAGE;
+        (recent && !is_key(&self.planned[shown]) && self.planned[..shown].iter().any(is_key))
+            .then_some(shown)
     }
 
     /// The request at `at` failed: when to try again.
@@ -375,12 +402,11 @@ impl Tracker {
 }
 
 fn key_of(track: &RawTrack) -> String {
-    format!(
-        "{}|{}",
-        track.artist.as_deref().unwrap_or(""),
-        track.title.as_deref().unwrap_or("")
-    )
-    .to_lowercase()
+    key_from(track.artist.as_deref(), track.title.as_deref())
+}
+
+fn key_from(artist: Option<&str>, title: Option<&str>) -> String {
+    format!("{}|{}", artist.unwrap_or(""), title.unwrap_or("")).to_lowercase()
 }
 
 #[cfg(test)]
@@ -497,6 +523,65 @@ mod tests {
             assert_eq!(plan.next_fetch.duration_since(at), secs(expected));
             at = plan.next_fetch;
         }
+    }
+
+    /// A page giving `current` then `next`, each with its start.
+    fn timed(current: (&str, &str), next: &[(&str, &str)]) -> Snapshot {
+        let track = |(title, start): (&str, &str)| RawTrack {
+            title: Some(title.into()),
+            start: Some(Start::At(ts(start))),
+            ..RawTrack::default()
+        };
+        Snapshot {
+            current: Some(track(current)),
+            next: next.iter().copied().map(track).collect(),
+            show: None,
+        }
+    }
+
+    fn titles(plan: &Plan) -> Vec<&str> {
+        plan.publish
+            .iter()
+            .map(|p| p.on_air.current.title.as_str())
+            .collect()
+    }
+
+    #[test]
+    fn a_late_page_does_not_bring_back_the_previous_track() {
+        const A: (&str, &str) = ("A", "2027-01-01T12:00:00Z");
+        const B: (&str, &str) = ("B", "2027-01-01T12:03:00Z");
+        const C: (&str, &str) = ("C", "2027-01-01T12:06:00Z");
+        let started = || {
+            let mut tracker = Tracker::new(policy(), None, None, 1);
+            let plan = tracker.on_snapshot(timed(A, &[B, C]), ts("2027-01-01T12:01:00Z"), None);
+            assert_eq!(titles(&plan), ["A", "B", "C"]);
+            (tracker, plan.next_fetch)
+        };
+
+        // B is shown from 12:03:02 (latency); the page read just after still says A.
+        let (mut tracker, at) = started();
+        assert_eq!(at, ts("2027-01-01T12:03:07Z"));
+        let plan = tracker.on_snapshot(timed(A, &[B]), at, None);
+        assert_eq!(titles(&plan), ["B", "C"], "B stays, C is still to come");
+        assert_eq!(plan.next_fetch.duration_since(at), secs(15));
+        // Then it loses its next track, or gives A again as the next one (Radio France does).
+        let at = plan.next_fetch;
+        let plan = tracker.on_snapshot(timed(A, &[A]), at, None);
+        assert_eq!(titles(&plan), ["B", "C"]);
+        // It catches up.
+        let plan = tracker.on_snapshot(timed(B, &[C]), plan.next_fetch, None);
+        assert_eq!(titles(&plan), ["B", "C"]);
+
+        // A page saying that A goes on, with a later end, is not late: A really runs over.
+        let (mut tracker, at) = started();
+        let later = ("B", "2027-01-01T12:04:00Z");
+        let plan = tracker.on_snapshot(timed(A, &[later]), at, None);
+        assert_eq!(titles(&plan), ["A", "B"]);
+
+        // Still A more than a minute after the change: the page is right.
+        let (mut tracker, _) = started();
+        let plan = tracker.on_snapshot(timed(A, &[B]), ts("2027-01-01T12:04:03Z"), None);
+        assert_eq!(titles(&plan), ["A"]);
     }
 
     #[test]
