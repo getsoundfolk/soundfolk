@@ -241,6 +241,16 @@
       },
       "type": "object"
     },
+    "Order": {
+      "description": "What a stream puts on each side of the dash.",
+      "oneOf": [
+        {
+          "const": "title-artist",
+          "description": "`Title - Artist`, split at the last dash.",
+          "type": "string"
+        }
+      ]
+    },
     "Test": {
       "additionalProperties": false,
       "description": "A saved page and what the recipe must read from it, or titles and what `ignore` makes of them.",
@@ -325,7 +335,7 @@
           "type": "null"
         }
       ],
-      "description": "The page to read. Without it (nor `extract`), the recipe only says which titles to ignore."
+      "description": "The page to read. Without it (nor `extract`), the recipe only says how to read the titles of\nthe stream (`order`) and which to ignore."
     },
     "ignore": {
       "description": "Regular expressions: a title matching one of them (jingle, ad, show, station ID) is not a\ntrack, wherever it comes from, the stream included. It is never logged in the history.",
@@ -342,8 +352,19 @@
       "description": "Station name, for people reading the recipe.",
       "type": "string"
     },
+    "order": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Order"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "How the stream writes its titles, when it is not `Artist - Title`. Only for a recipe without\na page. Needs `schema = 3`."
+    },
     "schema": {
-      "description": "Recipe format version: 1, 2 for a recipe using `separator` or `end`, or 3 for one without a\npage or with `ignored` or `kept` in a test (older apps skip it).",
+      "description": "Recipe format version: 1, 2 for a recipe using `separator` or `end`, or 3 for one without a\npage, with `order`, or with `ignored` or `kept` in a test (older apps skip it).",
       "format": "uint32",
       "minimum": 0,
       "type": "integer"

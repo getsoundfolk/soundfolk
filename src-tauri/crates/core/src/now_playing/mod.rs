@@ -120,6 +120,18 @@ impl WebTitles {
             .is_some_and(|e| e.recipe.ignores(title))
     }
 
+    /// Artist and title of a title the stream announces, when the station's recipe says it does not
+    /// write them in the usual order. Nothing is fetched, as for [`Self::ignores`].
+    pub fn split_title(
+        &self,
+        station_id: Option<&str>,
+        stream: &str,
+        title: &str,
+    ) -> Option<(String, String)> {
+        let set = self.recipes.current();
+        set.find(station_id, stream)?.recipe.split_title(title)
+    }
+
     /// Where the title of the current playback comes from.
     pub fn status(&self) -> TitleStatus {
         lock(&self.status).clone()
@@ -613,9 +625,9 @@ impl WebTitles {
 }
 
 /// Said of a recipe without `fetch`, where its page would be read.
-const NO_PAGE: &str = "It reads no page: it only says which titles are not tracks";
+const NO_PAGE: &str = "It reads no page: it is only about the titles of the stream";
 
-/// The session's recipe, if it reads a page: one that only ignores titles is not a source.
+/// The session's recipe, if it reads a page: one about the titles of the stream is not a source.
 fn page_recipe<'a>(set: &'a RecipeSet, session: &Session) -> Option<&'a Entry> {
     set.find(session.station.id.as_deref(), session.stream.as_str())
         .filter(|e| e.recipe.page().is_some())
@@ -836,6 +848,21 @@ mod tests {
     const BLV: &str = "schema = 3\nname = \"Radio BLV\"\n\
         match = { stations = [\"429e18ff-2486-400b-9e0d-0b7932a38cc0\"], \
         streams = [\"live.aurafm.org/RadioBLV\"] }\nignore = [\"^Jingle Radio BLV$\"]\n";
+
+    #[test]
+    fn a_recipe_splits_the_titles_of_its_station() {
+        let (web, _) = web(None);
+        let text = "schema = 3\nname = \"RDB\"\norder = \"title-artist\"\n\
+            match = { stations = [\"96446569-0948-4852-9e3e-bde5271debf3\"] }\n";
+        let recipe = soundfolk_nowplaying::recipe::Recipe::from_toml(text).unwrap();
+        web.recipes.set_shared(vec![("rdb".into(), recipe)]);
+        let (stream, title) = ("https://vps.cbad.fr/rdb.mp3", "Creep - Radiohead");
+        assert_eq!(
+            web.split_title(Some("96446569-0948-4852-9e3e-bde5271debf3"), stream, title),
+            Some(("Radiohead".to_owned(), "Creep".to_owned()))
+        );
+        assert_eq!(web.split_title(None, stream, title), None);
+    }
 
     #[test]
     fn a_recipe_without_a_page_ignores_the_titles_of_its_station() {

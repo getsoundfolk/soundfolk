@@ -375,6 +375,31 @@ mod tests {
         assert_eq!(logged(&db), ["A - One", "B - Two"]);
     }
 
+    /// A stream that announces `Title - Artist`, split as its recipe says.
+    #[test]
+    fn a_title_split_by_its_recipe_is_logged_with_its_parts() {
+        let db = Database::open_in_memory().unwrap();
+        let mut now_playing = title("Creep - Radiohead");
+        now_playing.track = Some(crate::audio::TrackInfo {
+            artist: Some("Radiohead".into()),
+            title: "Creep".into(),
+            started_at: None,
+            duration_secs: None,
+            cover: None,
+        });
+        let mut last = None;
+        assert!(journalize_title(
+            &db,
+            &mut last,
+            Some(&station("rdb", "RDB")),
+            &now_playing
+        ));
+        let entry = db.recent_history(1, None).unwrap().remove(0);
+        assert_eq!(entry.track_title, "Creep - Radiohead");
+        assert_eq!(entry.artist.as_deref(), Some("Radiohead"));
+        assert_eq!(entry.title, "Creep");
+    }
+
     #[test]
     fn after_a_stop_the_same_title_is_heard_again() {
         let db = Database::open_in_memory().unwrap();

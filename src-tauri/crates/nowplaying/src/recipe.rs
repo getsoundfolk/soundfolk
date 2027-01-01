@@ -16,7 +16,8 @@
 //! ```
 //!
 //! A recipe may also read no page (no `fetch`, no `extract`), for a stream that announces its
-//! titles itself: its `ignore` says which of them are not tracks.
+//! titles itself: its `ignore` says which of them are not tracks, and its `order` that they are
+//! written `Title - Artist`.
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
@@ -25,24 +26,27 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::tracker::Policy;
+use crate::value::clean_text;
 use crate::SignedDuration;
 
 /// The newest recipe format version this crate reads (older ones are read too). Recipes declaring
-/// a newer one are skipped. 2 adds `separator` and `end`; 3, recipes without a page and tests of titles.
+/// a newer one are skipped. 2 adds `separator` and `end`; 3, recipes without a page, `order` and
+/// tests of titles.
 pub const SCHEMA_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Recipe {
     /// Recipe format version: 1, 2 for a recipe using `separator` or `end`, or 3 for one without a
-    /// page or with `ignored` or `kept` in a test (older apps skip it).
+    /// page, with `order`, or with `ignored` or `kept` in a test (older apps skip it).
     pub schema: u32,
     /// Station name, for people reading the recipe.
     pub name: String,
     /// Which stations the recipe applies to.
     #[serde(rename = "match")]
     pub matches: Match,
-    /// The page to read. Without it (nor `extract`), the recipe only says which titles to ignore.
+    /// The page to read. Without it (nor `extract`), the recipe only says how to read the titles of
+    /// the stream (`order`) and which to ignore.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fetch: Option<Fetch>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -51,9 +55,21 @@ pub struct Recipe {
     /// track, wherever it comes from, the stream included. It is never logged in the history.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ignore: Vec<String>,
+    /// How the stream writes its titles, when it is not `Artist - Title`. Only for a recipe without
+    /// a page. Needs `schema = 3`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub order: Option<Order>,
     /// Fixtures checked by `recipe-check test`; stripped from the published list.
     #[serde(default, rename = "test", skip_serializing_if = "Vec::is_empty")]
     pub tests: Vec<Test>,
+}
+
+/// What a stream puts on each side of the dash.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum Order {
+    /// `Title - Artist`, split at the last dash.
+    TitleArtist,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -273,6 +289,14 @@ impl Recipe {
                 problems.push(format!("`ignore` {pattern:?}: {e}"));
             }
         }
+        if self.order.is_some() {
+            if self.schema < 3 {
+                problems.push("`order` needs `schema = 3`".into());
+            }
+            if self.page().is_some() {
+                problems.push("`order` is for a recipe without a page".into());
+            }
+        }
         for test in &self.tests {
             problems.extend(self.test_problem(test).map(str::to_owned));
         }
@@ -288,8 +312,10 @@ impl Recipe {
                             .into(),
                     );
                 }
-                if self.ignore.is_empty() {
-                    problems.push("a recipe without `fetch` and `extract` needs `ignore`".into());
+                if self.ignore.is_empty() && self.order.is_none() {
+                    problems.push(
+                        "a recipe without `fetch` and `extract` needs `ignore` or `order`".into(),
+                    );
                 }
             }
             _ => problems.push("`fetch` and `extract` go together: give both or neither".into()),
@@ -394,7 +420,7 @@ impl Recipe {
         problems
     }
 
-    /// The page to read and how; `None` for a recipe that only ignores titles.
+    /// The page to read and how; `None` for a recipe about the titles of the stream.
     pub fn page(&self) -> Option<(&Fetch, &Extract)> {
         self.fetch.as_ref().zip(self.extract.as_ref())
     }
@@ -412,6 +438,25 @@ impl Recipe {
     /// Whether a title is not a track (jingle, ad, show…) according to `ignore`.
     pub fn ignores(&self, title: &str) -> bool {
         self.ignore.iter().any(|p| pattern_matches(p, title))
+    }
+
+    /// Artist and title of a title announced by the stream, when the recipe says they are not in the
+    /// usual order; `None` otherwise, for a title it ignores, and for one without a dash.
+    ///
+    /// The artist is what follows the last dash, whatever it looks like: no station signature is
+    /// looked for there.
+    pub fn split_title(&self, text: &str) -> Option<(String, String)> {
+        let Order::TitleArtist = self.order?;
+        if self.ignores(text) {
+            return None;
+        }
+        let (at, dash) = [" - ", " – ", " — "]
+            .iter()
+            .filter_map(|dash| Some((text.rfind(dash)?, *dash)))
+            .max_by_key(|(at, _)| *at)?;
+        let title = clean_text(&text[..at])?;
+        let artist = clean_text(&text[at + dash.len()..])?;
+        Some((artist, title))
     }
 
     /// The recipe without its tests, as published in `recipes.json`.
@@ -664,7 +709,62 @@ title = "title"
             .map(|l| format!("{l}\n"))
             .collect();
         let e = invalid(&without_ignore);
-        assert!(e.contains("needs `ignore`"), "{e}");
+        assert!(e.contains("needs `ignore` or `order`"), "{e}");
+    }
+
+    const TITLE_FIRST: &str = r#"
+        schema = 3
+        name = "RDB"
+        match = { streams = ["vps.cbad.fr/rdb.mp3"] }
+        order = "title-artist"
+        ignore = [' - RDB$']
+    "#;
+
+    #[test]
+    fn titles_announced_before_their_artist_are_split_that_way() {
+        let recipe = Recipe::from_toml(TITLE_FIRST).unwrap();
+        let split = |text: &str| recipe.split_title(text);
+        let parts = |artist: &str, title: &str| Some((artist.to_owned(), title.to_owned()));
+        assert_eq!(
+            split("Californication - Red Hot Chili Peppers"),
+            parts("Red Hot Chili Peppers", "Californication")
+        );
+        // The artist comes last: a dash in the title stays there.
+        assert_eq!(
+            split("O Cantar De Traballo - Manana - Radio Tutti (St Etienne)"),
+            parts("Radio Tutti (St Etienne)", "O Cantar De Traballo - Manana")
+        );
+        assert_eq!(
+            split(" Feeling  \u{2013} will.i.am "),
+            parts("will.i.am", "Feeling")
+        );
+        // Not a track, no dash, a side missing: nothing to split.
+        for text in [
+            "Flash infos - RDB",
+            "RDB RADIO DES BOUTIERES",
+            " - Air",
+            "Air - ",
+        ] {
+            assert_eq!(split(text), None, "{text}");
+        }
+        // Without `order`, the app reads the title as usual.
+        let usual = Recipe::from_toml(BLV).unwrap();
+        assert_eq!(usual.split_title("Kalandra - Till The End"), None);
+        assert_eq!(Recipe::from_toml(&recipe.to_toml()).unwrap(), recipe);
+    }
+
+    #[test]
+    fn order_needs_schema_3_and_no_page() {
+        let alone = TITLE_FIRST.replace("ignore = [' - RDB$']", "");
+        assert!(Recipe::from_toml(&alone).is_ok(), "`ignore` is optional");
+        let e = invalid(&TITLE_FIRST.replace("title-artist", "sideways"));
+        assert!(e.contains("title-artist"), "{e}");
+        let order = "order = \"title-artist\"\n";
+        let e = invalid(&format!("{order}{FREQUENCE7}"));
+        assert!(e.contains("`order` needs `schema = 3`"), "{e}");
+        let newer = FREQUENCE7.replace("schema = 1", "schema = 3");
+        let e = invalid(&format!("{order}{newer}"));
+        assert!(e.contains("without a page"), "{e}");
     }
 
     #[test]

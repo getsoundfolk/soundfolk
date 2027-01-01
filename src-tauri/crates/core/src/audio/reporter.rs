@@ -18,6 +18,9 @@ pub(crate) struct Reporter {
     pub(super) stream: Arc<StreamMeta>,
 }
 
+/// Artist and title of an ICY title, when the station's recipe says how to split it.
+type SplitTitle = Box<dyn Fn(&str) -> Option<(String, String)> + Send + Sync>;
+
 /// What the decoder learned about the stream, for the web title task.
 pub(crate) struct StreamMeta {
     pub(crate) created: Instant,
@@ -29,6 +32,7 @@ pub(crate) struct StreamMeta {
     opened: Mutex<Option<OpenedInfo>>,
     /// Bumped each time one of the above changes, for the web title task that waits for it.
     changes: tokio::sync::watch::Sender<()>,
+    split_title: Option<SplitTitle>,
 }
 
 impl Default for StreamMeta {
@@ -39,6 +43,7 @@ impl Default for StreamMeta {
             icy_title: Mutex::new(None),
             opened: Mutex::new(None),
             changes: tokio::sync::watch::Sender::new(()),
+            split_title: None,
         }
     }
 }
@@ -53,6 +58,16 @@ pub(crate) struct OpenedInfo {
 }
 
 impl StreamMeta {
+    /// For a playback whose ICY titles are first shown to `split`, which may give their parts.
+    pub(crate) fn splitting(
+        split: impl Fn(&str) -> Option<(String, String)> + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            split_title: Some(Box::new(split)),
+            ..Self::default()
+        }
+    }
+
     pub(crate) fn has_inband_title(&self) -> bool {
         self.inband_title.load(Ordering::SeqCst)
     }
@@ -130,10 +145,21 @@ impl Reporter {
             .icy_title
             .lock()
             .unwrap_or_else(|p| p.into_inner()) = Some(title.clone());
+        let split = self.stream.split_title.as_ref();
+        let track = split
+            .and_then(|split| split(&title))
+            .map(|(artist, title)| TrackInfo {
+                artist: Some(artist),
+                title,
+                started_at: None,
+                duration_secs: None,
+                cover: None,
+            });
         self.update_now_playing(|np| {
             *np = NowPlaying {
                 station: np.station.take(),
                 title: Some(title),
+                track,
                 source: Some(TitleSource::Icy),
                 ..Default::default()
             };
@@ -426,5 +452,38 @@ mod tests {
             (np.title.as_deref(), np.track),
             (Some("Air - Sexy Boy"), None)
         );
+    }
+
+    /// A station that announces `Title - Artist`, as its recipe says: the parts come with the
+    /// title, which stays as the stream gave it.
+    #[test]
+    fn a_title_its_recipe_splits_comes_with_its_parts() {
+        let status = Arc::new(Status {
+            state: Mutex::new(PlayerState::Idle),
+            listener: Arc::new(|_| {}),
+            now_playing: Mutex::new(NowPlaying::default()),
+            now_playing_listener: Arc::new(|_| {}),
+        });
+        let reporter = Reporter {
+            status: status.clone(),
+            controls: Arc::new(Controls::new()),
+            cancel: Arc::new(Cancel::default()),
+            stream: Arc::new(StreamMeta::splitting(|title| {
+                let (title, artist) = title.split_once(" - ")?;
+                Some((artist.to_owned(), title.to_owned()))
+            })),
+        };
+        reporter.title("Creep - Radiohead".into());
+        let np = status.now_playing().clone();
+        assert_eq!(np.title.as_deref(), Some("Creep - Radiohead"));
+        assert_eq!(np.source, Some(TitleSource::Icy));
+        let track = np.track.unwrap();
+        assert_eq!(
+            (track.artist.as_deref(), track.title.as_str()),
+            (Some("Radiohead"), "Creep")
+        );
+
+        reporter.title("RDB RADIO DES BOUTIERES".into());
+        assert_eq!(status.now_playing().track, None);
     }
 }

@@ -660,11 +660,15 @@ impl EngineCtx {
             .set_station_gain(level.leveler.gain_db() as f32);
         let cancel = Arc::new(Cancel::default());
         *self.current.lock().unwrap_or_else(|p| p.into_inner()) = Some(cancel.clone());
+        let split_title = {
+            let (web, id, stream) = (self.web.clone(), station.id.clone(), url.to_string());
+            move |title: &str| web.split_title(id.as_deref(), &stream, title)
+        };
         let reporter = Reporter {
             status: self.status.clone(),
             controls: self.controls.clone(),
             cancel: cancel.clone(),
-            stream: Arc::new(StreamMeta::default()),
+            stream: Arc::new(StreamMeta::splitting(split_title)),
         };
 
         let public_only = station.public_only;

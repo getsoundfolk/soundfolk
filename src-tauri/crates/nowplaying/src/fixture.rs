@@ -39,7 +39,7 @@ pub struct Shared {
     pub fixture_file: String,
 }
 
-/// Why a recipe that only ignores titles has no fixture.
+/// Why a recipe about the titles of the stream has no fixture.
 const NO_PAGE: &str = "the recipe reads no page";
 
 /// Builds the fixture and the test of a recipe from a page read at `at` (its HTTP `Date`).

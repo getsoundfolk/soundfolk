@@ -87,7 +87,7 @@ next_title = "Nino"
 * `end` (html and json) is when the track ends, in the same formats as `start`, for a page that gives no duration:
   `end = "endTime"`. It matters when the page does not announce the next track. An end that makes no sense (before the
   start, 12 hours later) is left out.
-* `separator` and `end` need `schema = 2`, recipes without a page and tests on titles `schema = 3`; other recipes
+* `separator` and `end` need `schema = 2`, recipes without a page, `order` and tests on titles `schema = 3`; other recipes
   stay at `schema = 1`, which older apps read.
 * A recipe's **id** is its file name without `.toml`. Layers, highest first: local, shared, bundled. A recipe
   replaces the ones with the same id below it, whatever their `match` says; otherwise the first layer whose recipe
@@ -103,7 +103,7 @@ even with web titles turned off (nothing is fetched for it). What the player sho
   last track during an hour-long show would be wrong.
 
 When the stream announces its titles, there is no page to read: the recipe has neither `fetch` nor `extract`, and
-needs `ignore`. Such a recipe is not a source of titles, so the server's status page is still tried if the stream
+needs `ignore` or `order` (below). Such a recipe is not a source of titles, so the server's status page is still tried if the stream
 says nothing.
 
 ```toml
@@ -121,6 +121,25 @@ kept = ["Kalandra - Till The End"]
 Keep the patterns narrow: `^Jingle` alone would also drop a "Jingle Bells" announced without its artist. `kept` is
 there to catch that. `(?i)` ignores case for unaccented letters only: write `[éÉ]`. *Share this recipe* does not handle these recipes (there is no excerpt to send): propose the
 file on the repository.
+
+### Titles written `Title - Artist`
+Some stations announce every title the other way round (`Californication - Red Hot Chili Peppers`). Nothing in the
+text tells, so the recipe says it:
+
+```toml
+schema = 3
+name = "RDB - Radio des Boutières"
+match = { streams = ["vps.cbad.fr/rdb.mp3"] }
+order = "title-artist"
+```
+
+* It applies to the ICY titles of the stream, with nothing fetched, even with web titles turned off. A recipe that
+  reads a page cannot have it: the page already says which is which.
+* The artist is what follows the **last** dash, and no station signature is looked for there (`will.i.am` reads like
+  a domain name). A title without a dash, or that `ignore` matches, is not split.
+* The title stays as announced (`NowPlaying.title`, `track_title`, what `ignore` is matched against), as with the
+  AzuraCast details: `NowPlaying.track` carries the parts. Tracks already in the history are not changed.
+* Only for a station that **always** does it: check several titles first.
 
 ### The shared list
 New recipes and fixes go to [`getsoundfolk/soundfolk-recipes`](https://github.com/getsoundfolk/soundfolk-recipes)
