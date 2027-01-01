@@ -3,16 +3,20 @@
 //! launch, the mini player), and opened again where it was when it was closed. Show (tray), a
 //! second launch and the launch itself bring back the window used last, main or mini player.
 //!
-//! Closing the window really closes it: its web view (WebKit, most of the app's memory) is freed
-//! while the app keeps playing from the notification area (`tray.rs`).
+//! On Linux, closing the window only hides it: starting WebKit again takes half a second or more, and
+//! showing a window that is ready takes none. The price is the memory of its web view (WebKit, most
+//! of the app's), kept while the app plays from the notification area (docs/02-architecture.md §6).
+//! Elsewhere, closing it frees the web view.
 
 use std::sync::{
     atomic::{AtomicBool, Ordering},
-    Mutex,
+    Arc, Mutex,
 };
+use std::time::Duration;
 
 use tauri::{
-    window::Color, Manager, PhysicalPosition, PhysicalSize, WebviewWindowBuilder, WindowEvent,
+    webview::PageLoadEvent, window::Color, Manager, PhysicalPosition, PhysicalSize,
+    WebviewWindowBuilder, WindowEvent,
 };
 
 use crate::{
@@ -96,6 +100,32 @@ pub fn remember_theme(app: tauri::AppHandle, light: bool) {
     });
 }
 
+/// Whether the main window is closed for the user but kept hidden, ready to show ([`keep`]).
+static KEPT: AtomicBool = AtomicBool::new(false);
+
+/// Whether closing the main window keeps it: only if something brings it back (the notification
+/// area's icon or the mini player), and if its page is alive: a new window starts a dead one afresh.
+fn kept_on_close(tray: bool, mini: bool, page_dead: bool) -> bool {
+    cfg!(target_os = "linux") && (tray || mini) && !page_dead
+}
+
+/// Hides the main window in place of closing it. `false` if it could not be hidden.
+fn keep(window: &tauri::Window) -> bool {
+    if let Err(e) = window.hide() {
+        tracing::warn!("main window closed, as it could not be hidden: {e}");
+        return false;
+    }
+    KEPT.store(true, Ordering::Relaxed);
+    FOREGROUND.store(false, Ordering::Relaxed);
+    show_window_state(&window.state::<App>(), mini::is_open());
+    true
+}
+
+/// Whether the main window is closed for the user: gone, or kept hidden.
+pub fn main_window_closed(app: &tauri::AppHandle) -> bool {
+    KEPT.load(Ordering::Relaxed) || app.get_webview_window(MAIN_WINDOW).is_none()
+}
+
 /// Whether the main window is open, visible and not minimized.
 pub fn main_window_shown(app: &tauri::AppHandle) -> bool {
     app.get_webview_window(MAIN_WINDOW).is_some_and(|window| {
@@ -155,27 +185,79 @@ pub fn open_last_window(app: &tauri::AppHandle) -> tauri::Result<()> {
 pub fn show_main_window(app: &tauri::AppHandle) {
     let handle = app.clone();
     let shown = app.run_on_main_thread(move || {
-        let window = match handle.get_webview_window(MAIN_WINDOW) {
-            Some(window) => window,
+        match handle.get_webview_window(MAIN_WINDOW) {
+            Some(window) => reveal(&window),
             None => match open_main_window(&handle) {
-                Ok(window) => window,
+                // It shows itself once its page is loaded.
+                Ok(_) if SHOWN_ONCE_LOADED => {}
+                Ok(window) => reveal(&window),
                 Err(e) => return tracing::warn!("failed to open the main window: {e}"),
             },
-        };
-        if let Err(e) = window
-            .show()
-            .and_then(|()| window.unminimize())
-            .and_then(|()| window.set_focus())
-        {
-            tracing::warn!("failed to show the main window: {e}");
         }
-        // Only once the main window is there: the mini player is the app's last window otherwise.
-        mini::close(&handle);
         mini::remember_last(&handle, false);
     });
     if let Err(e) = shown {
         tracing::warn!("failed to show the main window: {e}");
     }
+}
+
+/// Whether the main window stays hidden until its page is loaded. On Linux, GTK draws nothing of a
+/// new window, not even its background, until WebKit answers: half a second or more during which the
+/// window shows what is behind it.
+const SHOWN_ONCE_LOADED: bool = cfg!(target_os = "linux");
+
+/// A page that takes longer than this to load does not keep its window hidden.
+const LOAD_WAIT: Duration = Duration::from_secs(3);
+
+/// Shows the main window in front, in place of the mini player. On the main thread.
+fn reveal(window: &tauri::WebviewWindow) {
+    // The window manager forgets where a hidden window was.
+    if KEPT.swap(false, Ordering::Relaxed) {
+        restore_geometry(window);
+    }
+    if let Err(e) = window
+        .show()
+        .and_then(|()| window.unminimize())
+        .and_then(|()| window.set_focus())
+    {
+        tracing::warn!("failed to show the main window: {e}");
+    }
+    // `set_focus` does nothing on a window still hidden, and `show` only takes effect later: a kept
+    // window would come back without the keyboard.
+    #[cfg(target_os = "linux")]
+    match window.gtk_window() {
+        Ok(window) => {
+            use gtk::prelude::{GtkWindowExt, WidgetExt};
+            window.show_all();
+            window.present();
+        }
+        Err(e) => tracing::warn!("main window shown without the focus: {e}"),
+    }
+    // Only once the main window is there: the mini player is the app's last window otherwise.
+    mini::close(window.app_handle());
+}
+
+/// Shows a new main window after [`LOAD_WAIT`], if its page has not done it before.
+fn reveal_at_the_latest(window: &tauri::WebviewWindow, revealed: Arc<AtomicBool>) {
+    let window = window.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(LOAD_WAIT).await;
+        let app = window.app_handle().clone();
+        let late = app.run_on_main_thread(move || {
+            // Closed in the meantime: nothing to show, and the mini player may be up instead.
+            let open = window
+                .app_handle()
+                .get_webview_window(MAIN_WINDOW)
+                .is_some();
+            if open && !revealed.swap(true, Ordering::Relaxed) {
+                tracing::warn!("main window shown before its page is loaded");
+                reveal(&window);
+            }
+        });
+        if let Err(e) = late {
+            tracing::warn!("failed to show the main window: {e}");
+        }
+    });
 }
 
 /// Creates the main window as `tauri.conf.json` declares it, where it was when it was closed and in
@@ -188,13 +270,32 @@ pub fn open_main_window(app: &tauri::AppHandle) -> tauri::Result<tauri::WebviewW
         .cloned()
         .ok_or(tauri::Error::WindowNotFound)?;
     let light = LIGHT.load(Ordering::Relaxed);
-    let window = WebviewWindowBuilder::from_config(app, &config)?
+    let mut builder = WebviewWindowBuilder::from_config(app, &config)?
         .background_color(background(light))
-        .initialization_script(theme_script(light))
-        .build()?;
+        .initialization_script(theme_script(light));
+    let revealed = Arc::new(AtomicBool::new(false));
+    if SHOWN_ONCE_LOADED {
+        let revealed = revealed.clone();
+        builder = builder.visible(false).on_page_load(move |window, load| {
+            // Once: a page reloaded later (`web_crash`) leaves the window as the user left it.
+            if load.event() == PageLoadEvent::Finished && !revealed.swap(true, Ordering::Relaxed) {
+                reveal(&window);
+            }
+        });
+    }
+    let window = builder.build()?;
+    if SHOWN_ONCE_LOADED {
+        reveal_at_the_latest(&window, revealed);
+    }
     #[cfg(target_os = "linux")]
     crate::web_crash::reload_page(&window);
-    let geometry = *app
+    restore_geometry(&window);
+    Ok(window)
+}
+
+/// Puts the main window back where it was when it was last closed.
+fn restore_geometry(window: &tauri::WebviewWindow) {
+    let geometry = *window
         .state::<WindowGeometry>()
         .0
         .lock()
@@ -206,7 +307,14 @@ pub fn open_main_window(app: &tauri::AppHandle) -> tauri::Result<tauri::WebviewW
     {
         tracing::debug!("previous window geometry not restored: {e}");
     }
-    Ok(window)
+}
+
+/// Whether the main window's page was given up after too many crashes ([`crate::web_crash`]).
+fn web_page_dead() -> bool {
+    #[cfg(target_os = "linux")]
+    return crate::web_crash::main_page_dead();
+    #[cfg(not(target_os = "linux"))]
+    false
 }
 
 /// The app's window events: the main window's geometry kept when it closes, the tray and the track
@@ -224,11 +332,25 @@ pub fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
         }
         return;
     }
-    if let WindowEvent::CloseRequested { .. } = event
-        && let (Ok(position), Ok(size)) = (window.outer_position(), window.inner_size())
-    {
-        let geometry = window.app_handle().state::<WindowGeometry>();
-        *geometry.0.lock().unwrap_or_else(|p| p.into_inner()) = Some((position, size));
+    if let WindowEvent::CloseRequested { api, .. } = event {
+        // Asked again while hidden, it has no position to keep.
+        if !KEPT.load(Ordering::Relaxed)
+            && let (Ok(position), Ok(size)) = (window.outer_position(), window.inner_size())
+        {
+            let geometry = window.app_handle().state::<WindowGeometry>();
+            *geometry.0.lock().unwrap_or_else(|p| p.into_inner()) = Some((position, size));
+        }
+        if window.label() == MAIN_WINDOW
+            && kept_on_close(
+                window.state::<App>().menu().available(),
+                mini::is_open(),
+                web_page_dead(),
+            )
+            && keep(window)
+        {
+            api.prevent_close();
+            return;
+        }
     }
     // The tray menu offers to show the window or to hide it, whichever it would do. Being
     // minimized or restored comes as a resize (or a focus change), closing as `Destroyed`. The
@@ -237,7 +359,10 @@ pub fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
     if window.label() == MAIN_WINDOW {
         match event {
             WindowEvent::Focused(focused) => FOREGROUND.store(*focused, Ordering::Relaxed),
-            WindowEvent::Destroyed => FOREGROUND.store(false, Ordering::Relaxed),
+            WindowEvent::Destroyed => {
+                KEPT.store(false, Ordering::Relaxed);
+                FOREGROUND.store(false, Ordering::Relaxed);
+            }
             _ => {}
         }
         match event {
@@ -298,6 +423,17 @@ pub(crate) unsafe fn software_rendering() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_closed_window_is_kept_only_if_it_can_come_back() {
+        assert!(kept_on_close(true, false, false));
+        assert!(kept_on_close(false, true, false));
+        // Nothing to bring it back: closing it quits the app.
+        assert!(!kept_on_close(false, false, false));
+        // A blank page starts afresh in a new window.
+        assert!(!kept_on_close(true, false, true));
+    }
 
     /// The window opens on the color the page then paints: two different ones would flash.
     #[test]

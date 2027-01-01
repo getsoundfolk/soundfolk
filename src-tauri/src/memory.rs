@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Memory given back once no window is left (docs/02-architecture.md §6).
 //!
-//! Closing the last window frees its web process, but on Linux WebKit keeps its network process
+//! On Linux the main window is usually hidden rather than closed (`windows.rs`), and nothing is given
+//! back then. Closing the last window frees its web process, but on Linux WebKit keeps its network process
 //! (~12 MB) for the next web view. A while after the last window is gone, it is asked to quit
 //! (WebKit starts a new one with the next web view) and the free part of the heap goes back to the
 //! system. Elsewhere, nothing is done.

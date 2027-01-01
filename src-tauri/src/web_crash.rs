@@ -6,12 +6,21 @@
 
 #![cfg(any(target_os = "linux", test))]
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// A page that dies more than [`MAX_RELOADS`] times within this long is left blank: it would only
 /// die again. Opening the window again starts afresh.
 const WINDOW: Duration = Duration::from_secs(60);
 const MAX_RELOADS: usize = 3;
+
+/// Whether the main window's page was left blank: closing that window then frees it.
+static MAIN_PAGE_DEAD: AtomicBool = AtomicBool::new(false);
+
+#[cfg(target_os = "linux")]
+pub fn main_page_dead() -> bool {
+    MAIN_PAGE_DEAD.load(Ordering::Relaxed)
+}
 
 /// The reloads of one window's page, the recent ones.
 #[derive(Default)]
@@ -35,6 +44,10 @@ pub fn reload_page(window: &tauri::WebviewWindow) {
     use webkit2gtk::WebViewExt;
 
     let label = window.label().to_owned();
+    let main = label == crate::windows::MAIN_WINDOW;
+    if main {
+        MAIN_PAGE_DEAD.store(false, Ordering::Relaxed);
+    }
     let watched = window.with_webview(move |webview| {
         let reloads = std::cell::RefCell::new(Reloads::default());
         webview
@@ -44,6 +57,9 @@ pub fn reload_page(window: &tauri::WebviewWindow) {
                     tracing::warn!("{label} window: web process gone ({reason:?}), page reloaded");
                     view.reload();
                 } else {
+                    if main {
+                        MAIN_PAGE_DEAD.store(true, Ordering::Relaxed);
+                    }
                     tracing::error!(
                         "{label} window: web process gone again ({reason:?}), page left blank"
                     );

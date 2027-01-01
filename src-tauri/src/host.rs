@@ -45,8 +45,7 @@ impl Host for TauriHost {
     }
 
     fn keep_window(&self) {
-        let main = self.app.get_webview_window(windows::MAIN_WINDOW);
-        if main.is_none() {
+        if windows::main_window_closed(&self.app) {
             windows::show_main_window(&self.app);
         }
     }

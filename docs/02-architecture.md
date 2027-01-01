@@ -113,6 +113,13 @@ The target is **under 50 MB while playing with the window closed**: an app left 
 cost less than a browser tab, and much less than an Electron player. With the window open, WebKit's processes come
 on top; that cost is accepted while the user looks at the app.
 
+**On Linux, since 2027-01-01, closing the main window only hides it** (`windows.rs`, `keep`): it shows again in
+less than 0.1 s, where starting WebKit took 0.9 s on an idle machine and over 2 s on a busy one, half a second of it
+with nothing drawn. The price is WebKit's two processes, ~90 MiB (PSS), kept once the window has been opened: the
+target is then only met by a launch at login (`--hidden`) whose window was never opened. The hidden page uses no CPU
+at rest (none counted over 10 s). The rest of this section measures a window really closed, as it still is when its page
+was given up after repeated crashes, and on Windows and macOS.
+
 `.github/scripts/measure-memory.sh [-w seconds] [pid]` adds up the app process and every process it started. The
 figure kept is **PSS + Swap** of the whole tree: RSS counts each shared library again in every process, and swapped
 pages are still the app's memory.
