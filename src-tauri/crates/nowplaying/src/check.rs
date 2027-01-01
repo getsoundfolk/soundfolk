@@ -32,6 +32,16 @@ pub fn read(recipe: &Recipe, page: &str, at: Timestamp) -> Result<Reading, Strin
     })
 }
 
+/// Runs a test on titles (`ignored`, `kept`); returns what did not match (empty = passed).
+pub fn run_title_test(recipe: &Recipe, test: &Test) -> Vec<String> {
+    let missed = test.ignored.iter().filter(|t| !recipe.ignores(t));
+    let lost = test.kept.iter().filter(|t| recipe.ignores(t));
+    missed
+        .map(|t| format!("{t:?} should be ignored"))
+        .chain(lost.map(|t| format!("{t:?} should be kept")))
+        .collect()
+}
+
 /// Runs one fixture; returns what did not match (empty = passed).
 pub fn run_test(recipe: &Recipe, test: &Test, page: &str) -> Vec<String> {
     let at = match test.at.as_deref().map(str::parse::<Timestamp>).transpose() {
@@ -144,6 +154,29 @@ mod tests {
         assert!(!json.contains("fixtures"), "{json}");
         let loaded = load_compiled(&json).unwrap();
         assert_eq!(loaded, vec![("frequence7".to_owned(), recipe.published())]);
+    }
+
+    #[test]
+    fn title_tests_check_what_is_ignored_and_what_is_kept() {
+        let recipe = |ignored: &str, kept: &str| {
+            Recipe::from_toml(&format!(
+                r#"schema = 3
+name = "Radio BLV"
+match = {{ streams = ["live.aurafm.org/RadioBLV"] }}
+ignore = ["^Jingle"]
+[[test]]
+ignored = [{ignored:?}]
+kept = [{kept:?}]
+"#
+            ))
+            .unwrap()
+        };
+        let run = |recipe: Recipe| run_title_test(&recipe, &recipe.tests[0]);
+        assert!(run(recipe("Jingle Radio BLV", "Nena - Amour Candide")).is_empty());
+        let failures = run(recipe("[Spot] Radio BLV", "Jingle Bells"));
+        assert_eq!(failures.len(), 2, "{failures:?}");
+        assert!(failures[0].contains("[Spot] Radio BLV"), "{failures:?}");
+        assert!(failures[1].contains("Jingle Bells"), "{failures:?}");
     }
 
     #[test]

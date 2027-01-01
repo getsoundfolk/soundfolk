@@ -428,6 +428,10 @@ title = ""        # or text = "…" when the page shows "Artist - Title" in one 
 # duration = ""   # seconds, MM:SS or ISO 8601
 # end = ""        # when it ends, without a duration; needs schema = 2
 # next = ""       # the upcoming tracks, in order, read with the same fields
+
+# Titles that are not tracks (jingles, ads, shows) stay out of the history: add, above [extract],
+# ignore = ["^Jingle"]. When the stream announces its titles, `ignore` is enough: remove `fetch`
+# and [extract], and write schema = 3.
 "#,
         name = t.name,
         name_toml = quote(t.name),
@@ -690,10 +694,19 @@ mod tests {
             let recipe = Recipe::from_toml(text).unwrap_or_else(|e| panic!("{name}: {e}"));
             assert!(!recipe.tests.is_empty(), "{name}: no [[test]]");
             for test in &recipe.tests {
-                let page = std::fs::read_to_string(dir.join(&test.page)).unwrap();
+                let Some(page) = &test.page else {
+                    let failures = soundfolk_nowplaying::check::run_title_test(&recipe, test);
+                    assert!(failures.is_empty(), "{name}: {failures:?}");
+                    continue;
+                };
+                let page = std::fs::read_to_string(dir.join(page)).unwrap();
                 let mut failures = soundfolk_nowplaying::check::run_test(&recipe, test, &page);
                 failures.extend(soundfolk_nowplaying::fixture::oversized(&recipe, &page));
-                assert!(failures.is_empty(), "{name} ({}): {failures:?}", test.page);
+                assert!(
+                    failures.is_empty(),
+                    "{name} ({:?}): {failures:?}",
+                    test.page
+                );
             }
         }
     }

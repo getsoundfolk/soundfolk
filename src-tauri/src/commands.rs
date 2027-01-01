@@ -227,7 +227,14 @@ pub async fn share_recipe(
         recipes::local_recipe(titles.recipes(), station.id.as_deref(), &url)
     })
     .await?;
-    let page_url = entry.recipe.fetch.url.clone();
+    let Some((page, _)) = entry.recipe.page() else {
+        return Err(format!(
+            "This recipe reads no page, so there is no excerpt to send with it. Propose it on {}.",
+            recipes::REPOSITORY
+        )
+        .into());
+    };
+    let page_url = page.url.clone();
     let (page, date) = services
         .web_titles()
         .read_page(&page_url)

@@ -243,7 +243,7 @@
     },
     "Test": {
       "additionalProperties": false,
-      "description": "A saved page and what the recipe must read from it.",
+      "description": "A saved page and what the recipe must read from it, or titles and what `ignore` makes of them.",
       "properties": {
         "artist": {
           "type": [
@@ -258,6 +258,20 @@
             "null"
           ]
         },
+        "ignored": {
+          "description": "Instead of `page`: titles that `ignore` must match. Needs `schema = 3`.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "kept": {
+          "description": "Instead of `page`: titles that `ignore` must leave alone. Needs `schema = 3`.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "next_title": {
           "description": "Expected title of the next track.",
           "type": [
@@ -267,7 +281,10 @@
         },
         "page": {
           "description": "Path of the saved page, relative to the recipe file.",
-          "type": "string"
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "started_at": {
           "description": "Expected start, RFC 3339 (requires `at`).",
@@ -283,9 +300,6 @@
           ]
         }
       },
-      "required": [
-        "page"
-      ],
       "type": "object"
     }
   },
@@ -293,13 +307,28 @@
   "additionalProperties": false,
   "properties": {
     "extract": {
-      "$ref": "#/$defs/Extract"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Extract"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "fetch": {
-      "$ref": "#/$defs/Fetch"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Fetch"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The page to read. Without it (nor `extract`), the recipe only says which titles to ignore."
     },
     "ignore": {
-      "description": "Regular expressions: a title matching one of them (jingle, ad, station ID) is not shown\nas a track.",
+      "description": "Regular expressions: a title matching one of them (jingle, ad, show, station ID) is not a\ntrack, wherever it comes from, the stream included. It is never logged in the history.",
       "items": {
         "type": "string"
       },
@@ -314,7 +343,7 @@
       "type": "string"
     },
     "schema": {
-      "description": "Recipe format version: 1, or 2 for a recipe using `separator` or `end` (older apps skip it).",
+      "description": "Recipe format version: 1, 2 for a recipe using `separator` or `end`, or 3 for one without a\npage or with `ignored` or `kept` in a test (older apps skip it).",
       "format": "uint32",
       "minimum": 0,
       "type": "integer"
@@ -330,9 +359,7 @@
   "required": [
     "schema",
     "name",
-    "match",
-    "fetch",
-    "extract"
+    "match"
   ],
   "title": "Recipe",
   "type": "object"

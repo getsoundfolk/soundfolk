@@ -14,6 +14,9 @@
 //! artist = ".artist"
 //! title = ".title"
 //! ```
+//!
+//! A recipe may also read no page (no `fetch`, no `extract`), for a stream that announces its
+//! titles itself: its `ignore` says which of them are not tracks.
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
@@ -25,23 +28,27 @@ use crate::tracker::Policy;
 use crate::SignedDuration;
 
 /// The newest recipe format version this crate reads (older ones are read too). Recipes declaring
-/// a newer one are skipped. 2 adds `separator` and `end`.
-pub const SCHEMA_VERSION: u32 = 2;
+/// a newer one are skipped. 2 adds `separator` and `end`; 3, recipes without a page and tests of titles.
+pub const SCHEMA_VERSION: u32 = 3;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Recipe {
-    /// Recipe format version: 1, or 2 for a recipe using `separator` or `end` (older apps skip it).
+    /// Recipe format version: 1, 2 for a recipe using `separator` or `end`, or 3 for one without a
+    /// page or with `ignored` or `kept` in a test (older apps skip it).
     pub schema: u32,
     /// Station name, for people reading the recipe.
     pub name: String,
     /// Which stations the recipe applies to.
     #[serde(rename = "match")]
     pub matches: Match,
-    pub fetch: Fetch,
-    pub extract: Extract,
-    /// Regular expressions: a title matching one of them (jingle, ad, station ID) is not shown
-    /// as a track.
+    /// The page to read. Without it (nor `extract`), the recipe only says which titles to ignore.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fetch: Option<Fetch>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extract: Option<Extract>,
+    /// Regular expressions: a title matching one of them (jingle, ad, show, station ID) is not a
+    /// track, wherever it comes from, the stream included. It is never logged in the history.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ignore: Vec<String>,
     /// Fixtures checked by `recipe-check test`; stripped from the published list.
@@ -92,6 +99,26 @@ pub struct Fetch {
     /// Only a hint: the engine enforces its own minimum and adapts to the track times.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub every: Option<String>,
+}
+
+impl Fetch {
+    fn problems(&self) -> Vec<String> {
+        let mut problems = Vec::new();
+        if !(self.url.starts_with("https://") || self.url.starts_with("http://")) {
+            problems.push("`fetch.url` must be http or https".into());
+        }
+        if let Some(every) = &self.every {
+            match parse_every(every) {
+                None => problems.push(format!("`fetch.every`: cannot read {every:?}")),
+                Some(d) if d < Policy::default().floor => problems.push(format!(
+                    "`fetch.every` is below the minimum of {}s",
+                    Policy::default().floor.as_secs()
+                )),
+                Some(_) => {}
+            }
+        }
+        problems
+    }
 }
 
 /// How to read the page.
@@ -154,12 +181,13 @@ pub struct Pattern {
     pub pattern: String,
 }
 
-/// A saved page and what the recipe must read from it.
+/// A saved page and what the recipe must read from it, or titles and what `ignore` makes of them.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Test {
     /// Path of the saved page, relative to the recipe file.
-    pub page: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<String>,
     /// When the page was saved (RFC 3339), used to resolve local times.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<String>,
@@ -173,6 +201,12 @@ pub struct Test {
     /// Expected title of the next track.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_title: Option<String>,
+    /// Instead of `page`: titles that `ignore` must match. Needs `schema = 3`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ignored: Vec<String>,
+    /// Instead of `page`: titles that `ignore` must leave alone. Needs `schema = 3`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kept: Vec<String>,
 }
 
 /// Why a recipe file was not loaded.
@@ -234,20 +268,62 @@ impl Recipe {
         if self.matches.streams.iter().any(|s| s.contains("://")) {
             problems.push("`match.streams` are written without the scheme (`host/path`)".into());
         }
-        if !(self.fetch.url.starts_with("https://") || self.fetch.url.starts_with("http://")) {
-            problems.push("`fetch.url` must be http or https".into());
-        }
-        if let Some(every) = &self.fetch.every {
-            match parse_every(every) {
-                None => problems.push(format!("`fetch.every`: cannot read {every:?}")),
-                Some(d) if d < Policy::default().floor => problems.push(format!(
-                    "`fetch.every` is below the minimum of {}s",
-                    Policy::default().floor.as_secs()
-                )),
-                Some(_) => {}
+        for pattern in &self.ignore {
+            if let Err(e) = regex_lite::Regex::new(pattern) {
+                problems.push(format!("`ignore` {pattern:?}: {e}"));
             }
         }
-        match &self.extract {
+        for test in &self.tests {
+            problems.extend(self.test_problem(test).map(str::to_owned));
+        }
+        match (&self.fetch, &self.extract) {
+            (Some(fetch), Some(extract)) => {
+                problems.extend(fetch.problems());
+                problems.extend(self.extract_problems(extract));
+            }
+            (None, None) => {
+                if self.schema < 3 {
+                    problems.push(
+                        "missing `fetch` and `extract` (a recipe without a page needs `schema = 3`)"
+                            .into(),
+                    );
+                }
+                if self.ignore.is_empty() {
+                    problems.push("a recipe without `fetch` and `extract` needs `ignore`".into());
+                }
+            }
+            _ => problems.push("`fetch` and `extract` go together: give both or neither".into()),
+        }
+        problems
+    }
+
+    fn test_problem(&self, test: &Test) -> Option<&'static str> {
+        let on_titles = !test.ignored.is_empty() || !test.kept.is_empty();
+        let on_page = test.page.is_some()
+            || [
+                &test.at,
+                &test.artist,
+                &test.title,
+                &test.started_at,
+                &test.next_title,
+            ]
+            .iter()
+            .any(|f| f.is_some());
+        if on_titles && on_page {
+            Some("a `[[test]]` is on a `page` or on titles (`ignored`, `kept`), not both")
+        } else if on_titles {
+            (self.schema < 3).then_some("`ignored` and `kept` need `schema = 3`")
+        } else if test.page.is_none() {
+            Some("a `[[test]]` needs `page`, or `ignored` or `kept`")
+        } else {
+            (self.fetch.is_none() && self.extract.is_none())
+                .then_some("a `[[test]]` has a `page`, but the recipe reads no page")
+        }
+    }
+
+    fn extract_problems(&self, extract: &Extract) -> Vec<String> {
+        let mut problems = Vec::new();
+        match extract {
             Extract::Html(f) | Extract::Json(f) => {
                 let named = [
                     ("item", &f.item),
@@ -312,15 +388,15 @@ impl Recipe {
                 }
             }
         }
-        if let Err(e) = crate::extract::check(&self.extract) {
+        if let Err(e) = crate::extract::check(extract) {
             problems.push(e.to_string());
         }
-        for pattern in &self.ignore {
-            if let Err(e) = regex_lite::Regex::new(pattern) {
-                problems.push(format!("`ignore` {pattern:?}: {e}"));
-            }
-        }
         problems
+    }
+
+    /// The page to read and how; `None` for a recipe that only ignores titles.
+    pub fn page(&self) -> Option<(&Fetch, &Extract)> {
+        self.fetch.as_ref().zip(self.extract.as_ref())
     }
 
     /// Whether the recipe applies to this station (Radio-Browser UUID) or stream URL.
@@ -330,10 +406,10 @@ impl Recipe {
 
     /// The polling hint, if the recipe gives one.
     pub fn every(&self) -> Option<SignedDuration> {
-        self.fetch.every.as_deref().and_then(parse_every)
+        self.fetch.as_ref()?.every.as_deref().and_then(parse_every)
     }
 
-    /// Whether a title is noise (jingle, ad…) according to `ignore`.
+    /// Whether a title is not a track (jingle, ad, show…) according to `ignore`.
     pub fn ignores(&self, title: &str) -> bool {
         self.ignore.iter().any(|p| pattern_matches(p, title))
     }
@@ -430,7 +506,7 @@ mod tests {
         let recipe = Recipe::from_toml(FREQUENCE7).unwrap();
         assert_eq!(recipe.name, "Fréquence 7");
         assert_eq!(recipe.every(), Some(SignedDuration::from_secs(30)));
-        let Extract::Html(fields) = &recipe.extract else {
+        let Some(Extract::Html(fields)) = &recipe.extract else {
             panic!("html")
         };
         assert_eq!(fields.duration.as_deref(), Some("@data-duration"));
@@ -550,6 +626,81 @@ title = "title"
         assert!(e.contains("without `duration`"), "{e}");
         let e = invalid(2, "start = \"start\"\nend = \"\"");
         assert!(e.contains("empty") && e.contains("end"), "{e}");
+    }
+
+    const BLV: &str = r#"
+        schema = 3
+        name = "Radio BLV"
+        match = { streams = ["live.aurafm.org/RadioBLV"] }
+        ignore = ['^Jingle Radio BLV$', '(?i)^\[([ée]mission|spot)\]']
+
+        [[test]]
+        ignored = ["Jingle Radio BLV", "[Emission] Chez Tonton"]
+        kept = ["Kalandra - Till The End"]
+    "#;
+
+    fn invalid(text: &str) -> String {
+        match Recipe::from_toml(text) {
+            Err(LoadError::Invalid(e)) => e,
+            other => panic!("{text}: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_recipe_without_a_page_only_ignores_titles() {
+        let recipe = Recipe::from_toml(BLV).unwrap();
+        assert!(recipe.page().is_none());
+        assert_eq!(recipe.every(), None);
+        assert!(recipe.ignores("[Emission] Chez Tonton"));
+        assert!(!recipe.ignores("Kalandra - Till The End"));
+        let published = recipe.published();
+        assert_eq!(Recipe::from_toml(&published.to_toml()).unwrap(), published);
+
+        let e = invalid(&BLV.replace("schema = 3", "schema = 2"));
+        assert!(e.contains("schema = 3"), "{e}");
+        let without_ignore: String = BLV
+            .lines()
+            .filter(|l| !l.contains("ignore = "))
+            .map(|l| format!("{l}\n"))
+            .collect();
+        let e = invalid(&without_ignore);
+        assert!(e.contains("needs `ignore`"), "{e}");
+    }
+
+    #[test]
+    fn fetch_and_extract_go_together() {
+        let fetch_only = BLV.replace(
+            "ignore = ",
+            "fetch = { url = \"https://example.org/\" }\n        ignore = ",
+        );
+        let e = invalid(&fetch_only);
+        assert!(e.contains("go together"), "{e}");
+        let extract_only = format!("{BLV}\n[extract]\ntype = \"html\"\ntitle = \".t\"\n");
+        let e = invalid(&extract_only);
+        assert!(e.contains("go together"), "{e}");
+    }
+
+    #[test]
+    fn a_test_has_a_page_or_titles() {
+        let with_test = |test: &str| {
+            format!(
+                "{}\n[[test]]\n{test}\n",
+                BLV.split("[[test]]").next().unwrap()
+            )
+        };
+        let e = invalid(&with_test(""));
+        assert!(e.contains("`page`, or `ignored` or `kept`"), "{e}");
+        let e = invalid(&with_test("page = \"a.html\"\nkept = [\"A - B\"]"));
+        assert!(e.contains("not both"), "{e}");
+        let e = invalid(&with_test("kept = [\"A - B\"]\ntitle = \"B\""));
+        assert!(e.contains("not both"), "{e}");
+        let e = invalid(&with_test("page = \"a.html\""));
+        assert!(e.contains("reads no page"), "{e}");
+        let titles = "\n[[test]]\nkept = [\"A - B\"]\n";
+        let e = invalid(&format!("{FREQUENCE7}{titles}"));
+        assert!(e.contains("schema = 3"), "{e}");
+        let newer = FREQUENCE7.replace("schema = 1", "schema = 3");
+        assert!(Recipe::from_toml(&format!("{newer}{titles}")).is_ok());
     }
 
     #[test]

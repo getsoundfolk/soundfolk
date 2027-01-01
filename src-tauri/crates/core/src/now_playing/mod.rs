@@ -31,7 +31,7 @@ use soundfolk_nowplaying::{extract, RawTrack, SignedDuration, Snapshot, Start, T
 use crate::audio::{Cancel, Reporter, StationRef, TitleSource, TrackInfo};
 use crate::http::page::fetch;
 use crate::http::public_net;
-use crate::recipes::{Change, Entry, Recipes};
+use crate::recipes::{Change, Entry, RecipeSet, Recipes};
 
 mod server;
 mod status;
@@ -112,6 +112,14 @@ impl WebTitles {
         self.enabled.store(enabled, Ordering::SeqCst);
     }
 
+    /// Whether the station's recipe says this title is not a track (a jingle, an ad, a show).
+    /// Nothing is fetched: it holds with web titles turned off too.
+    pub fn ignores(&self, station_id: Option<&str>, stream: &str, title: &str) -> bool {
+        let set = self.recipes.current();
+        set.find(station_id, stream)
+            .is_some_and(|e| e.recipe.ignores(title))
+    }
+
     /// Where the title of the current playback comes from.
     pub fn status(&self) -> TitleStatus {
         lock(&self.status).clone()
@@ -188,6 +196,9 @@ impl WebTitles {
                     self.notify(&file, false, format!("Not used: {error}"));
                     continue;
                 }
+                (None, Some(entry)) if entry.id == change.id && entry.recipe.page().is_none() => {
+                    format!("Loaded. {NO_PAGE}")
+                }
                 // The station playing uses it: told what it reads at the next fetch.
                 (None, Some(entry))
                     if entry.id == change.id && self.enabled.load(Ordering::SeqCst) =>
@@ -239,11 +250,15 @@ impl WebTitles {
             report.error = Some("No recipe matches this station.".into());
             return report;
         };
+        let Some((page, _)) = entry.recipe.page() else {
+            report.error = Some(format!("{NO_PAGE}."));
+            return report;
+        };
+        let url = page.url.clone();
         let Some(client) = self.client() else {
             report.error = Some("Cannot make web requests.".into());
             return report;
         };
-        let url = entry.recipe.fetch.url.clone();
         report.url = Some(url.clone());
         let (page, date) = match fetch(client, &url).await {
             Ok(page) => page,
@@ -415,7 +430,7 @@ impl WebTitles {
             }
             let generation = self.recipes.generation();
             let set = self.recipes.current();
-            let source = match set.find(session.station.id.as_deref(), session.stream.as_str()) {
+            let source = match page_recipe(&set, &session) {
                 Some(entry) => Some(Source::Recipe(entry.clone())),
                 None => {
                     if server.is_none() {
@@ -468,12 +483,11 @@ impl WebTitles {
         let stream = session.stream.as_str();
         let (url, every, kind) = match &source {
             Source::Recipe(entry) => {
+                let Some((page, _)) = entry.recipe.page() else {
+                    return;
+                };
                 tracing::info!(recipe = %entry.id, "title from the station's web page");
-                (
-                    entry.recipe.fetch.url.clone(),
-                    entry.recipe.every(),
-                    TitleSource::Recipe,
-                )
+                (page.url.clone(), entry.recipe.every(), TitleSource::Recipe)
             }
             Source::Server(adapter) => {
                 tracing::info!(
@@ -528,7 +542,7 @@ impl WebTitles {
             if self.recipes.generation() != generation {
                 // Keeps going when the recipes changed but not the one in use.
                 let set = self.recipes.current();
-                let same = match (&source, set.find(session.station.id.as_deref(), stream)) {
+                let same = match (&source, page_recipe(&set, session)) {
                     (Source::Recipe(entry), Some(now)) => {
                         entry.id == now.id && entry.recipe == now.recipe
                     }
@@ -596,6 +610,15 @@ impl WebTitles {
             self.update_status(session, |s| s.state = SourceState::Stream);
         }
     }
+}
+
+/// Said of a recipe without `fetch`, where its page would be read.
+const NO_PAGE: &str = "It reads no page: it only says which titles are not tracks";
+
+/// The session's recipe, if it reads a page: one that only ignores titles is not a source.
+fn page_recipe<'a>(set: &'a RecipeSet, session: &Session) -> Option<&'a Entry> {
+    set.find(session.station.id.as_deref(), session.stream.as_str())
+        .filter(|e| e.recipe.page().is_some())
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -807,6 +830,53 @@ mod tests {
         // The station's own recipe: reported after the next reading of its page.
         assert_eq!(by_file("frequence7.toml"), None);
         assert_eq!(*lock(&web.saved), vec!["frequence7".to_owned()]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    const BLV: &str = "schema = 3\nname = \"Radio BLV\"\n\
+        match = { stations = [\"429e18ff-2486-400b-9e0d-0b7932a38cc0\"], \
+        streams = [\"live.aurafm.org/RadioBLV\"] }\nignore = [\"^Jingle Radio BLV$\"]\n";
+
+    #[test]
+    fn a_recipe_without_a_page_ignores_the_titles_of_its_station() {
+        let (web, _) = web(None);
+        let recipe = soundfolk_nowplaying::recipe::Recipe::from_toml(BLV).unwrap();
+        web.recipes.set_shared(vec![("radio-blv".into(), recipe)]);
+        let id = Some("429e18ff-2486-400b-9e0d-0b7932a38cc0");
+        let stream = "https://live.aurafm.org/RadioBLV";
+        assert!(web.ignores(id, "https://example.org/moved", "Jingle Radio BLV"));
+        assert!(web.ignores(None, stream, "Jingle Radio BLV"));
+        assert!(!web.ignores(id, stream, "Kalandra - Till The End"));
+        assert!(!web.ignores(None, "https://example.org/live", "Jingle Radio BLV"));
+        // Nothing to read on a page: the server's status page is still tried.
+        let session = Session {
+            id: 1,
+            station: StationRef::default(),
+            stream: stream.parse().unwrap(),
+        };
+        let set = web.recipes.current();
+        assert!(page_recipe(&set, &session).is_none());
+        assert!(set.find(None, stream).is_some());
+    }
+
+    #[test]
+    fn saving_a_recipe_without_a_page_is_told_at_once() {
+        let dir =
+            std::env::temp_dir().join(format!("soundfolk-web-no-page-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (web, notices) = web(Some(dir.clone()));
+        *lock(&web.current) = Some(Session {
+            id: 1,
+            station: StationRef::default(),
+            stream: "https://live.aurafm.org/RadioBLV".parse().unwrap(),
+        });
+        std::fs::write(dir.join("radio-blv.toml"), BLV).unwrap();
+        web.reload_recipes();
+        let notices = notices.lock().unwrap();
+        assert!(notices[0].ok, "{notices:?}");
+        assert!(notices[0].message.contains("reads no page"), "{notices:?}");
+        assert!(lock(&web.saved).is_empty());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

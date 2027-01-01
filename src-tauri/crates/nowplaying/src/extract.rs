@@ -17,8 +17,11 @@ use jiff::SignedDuration;
 
 /// Reads the page with the recipe, and drops the titles the recipe ignores.
 pub fn read(recipe: &Recipe, page: &str) -> Result<Snapshot, ExtractError> {
-    let mut snapshot = extract(&recipe.extract, page)?;
-    let separator = match &recipe.extract {
+    let (_, how) = recipe
+        .page()
+        .ok_or_else(|| ExtractError::Recipe("no page to read".into()))?;
+    let mut snapshot = extract(how, page)?;
+    let separator = match how {
         Extract::Html(fields) | Extract::Json(fields) => fields.separator.as_deref(),
         Extract::Text(_) => None,
     };

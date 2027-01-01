@@ -112,9 +112,19 @@ impl Writer {
     }
 
     /// Logs the title, then announces it: notification for a new track, covers, window. While
-    /// paused, the title is still shown (the stream goes on live) but neither logged nor notified.
+    /// paused, the title is still shown (the stream goes on live) but neither logged nor notified;
+    /// so is one the station's recipe ignores (a jingle, an ad, a show).
     fn title(&mut self, db: &Database, now_playing: NowPlaying, on_air: Option<OnAir>) {
-        let new_track = self.heard.title(db, on_air.as_ref(), &now_playing);
+        let ignored = on_air.as_ref().is_some_and(|s| {
+            let title = now_playing.title.as_deref().unwrap_or_default();
+            self.app.web_titles().ignores(Some(&s.id), &s.url, title)
+        });
+        let new_track = if ignored {
+            self.heard.not_a_track();
+            false
+        } else {
+            self.heard.title(db, on_air.as_ref(), &now_playing)
+        };
         let name = on_air.as_ref().and_then(|s| s.name.clone());
         let label = on_air.and_then(|s| {
             db.station_name(&s.id).unwrap_or_else(|e| {
@@ -254,6 +264,11 @@ impl Heard {
             return false;
         }
         journalize_title(db, &mut self.last_logged, on_air, now_playing)
+    }
+
+    /// A title that is not a track is on air: a track held while paused is over.
+    fn not_a_track(&mut self) {
+        self.held = None;
     }
 }
 
@@ -416,6 +431,33 @@ mod tests {
         heard.state(&db, Some(&fip), &PlayerState::Playing);
         assert!(!heard.title(&db, Some(&fip), &title("C - Three")));
         assert_eq!(logged(&db), ["A - One", "C - Three"]);
+    }
+
+    #[test]
+    fn a_title_that_is_not_a_track_leaves_the_run_of_titles_alone() {
+        let db = Database::open_in_memory().unwrap();
+        let blv = station("blv", "Radio BLV");
+        let mut heard = Heard::default();
+        heard.state(&db, Some(&blv), &PlayerState::Playing);
+        assert!(heard.title(&db, Some(&blv), &title("A - One")));
+        heard.not_a_track();
+        // A jingle over a track is not the track played twice.
+        assert!(!heard.title(&db, Some(&blv), &title("A - One")));
+        assert!(heard.title(&db, Some(&blv), &title("B - Two")));
+        assert_eq!(logged(&db), ["A - One", "B - Two"]);
+    }
+
+    #[test]
+    fn a_track_followed_by_a_jingle_while_paused_is_not_heard() {
+        let db = Database::open_in_memory().unwrap();
+        let blv = station("blv", "Radio BLV");
+        let mut heard = Heard::default();
+        heard.state(&db, Some(&blv), &PlayerState::Playing);
+        heard.state(&db, Some(&blv), &PlayerState::Paused);
+        heard.title(&db, Some(&blv), &title("A - One"));
+        heard.not_a_track();
+        heard.state(&db, Some(&blv), &PlayerState::Playing);
+        assert!(logged(&db).is_empty());
     }
 
     #[test]

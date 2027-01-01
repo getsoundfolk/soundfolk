@@ -39,6 +39,9 @@ pub struct Shared {
     pub fixture_file: String,
 }
 
+/// Why a recipe that only ignores titles has no fixture.
+const NO_PAGE: &str = "the recipe reads no page";
+
 /// Builds the fixture and the test of a recipe from a page read at `at` (its HTTP `Date`).
 /// `recipe_text` is the recipe file as written (comments are kept, earlier tests are replaced).
 pub fn prepare(
@@ -49,19 +52,22 @@ pub fn prepare(
     page: &str,
     at: Timestamp,
 ) -> Result<Shared, String> {
-    let fixture_file = format!("{id}.{}", extension(&recipe.extract));
+    let (_, extract) = recipe.page().ok_or(NO_PAGE)?;
+    let fixture_file = format!("{id}.{}", extension(extract));
     let fixture = excerpt(recipe, url, page, at)?;
     let reading = check::read(recipe, &fixture, at)?;
     let on_air = reading
         .on_air
         .ok_or("nothing is on air on the page: try again while a track is playing")?;
     let test = Test {
-        page: format!("../fixtures/{fixture_file}"),
+        page: Some(format!("../fixtures/{fixture_file}")),
         at: Some(at.to_string()),
         artist: on_air.current.artist.clone(),
         title: Some(on_air.current.title.clone()),
         started_at: on_air.current.started_at.map(|t| t.to_string()),
         next_title: on_air.next.as_ref().map(|t| t.title.clone()),
+        ignored: Vec::new(),
+        kept: Vec::new(),
     };
     let failures = check::run_test(recipe, &test, &fixture);
     if !failures.is_empty() {
@@ -71,7 +77,11 @@ pub fn prepare(
         ));
     }
     Ok(Shared {
-        recipe: with_test(recipe_text, &test),
+        recipe: with_tests(
+            recipe_text,
+            recipe.tests.iter().filter(|t| t.page.is_none()),
+            &test,
+        ),
         fixture,
         fixture_file,
     })
@@ -86,12 +96,16 @@ fn extension(extract: &Extract) -> &'static str {
     }
 }
 
-/// The recipe file for the repository: schema line pointing to the repository's schema, earlier
-/// tests removed, `test` appended.
-fn with_test(recipe_text: &str, test: &Test) -> String {
+/// The recipe file for the repository: schema line pointing to the repository's schema, tests
+/// replaced by those `on_titles`, kept from the file, and `test`.
+fn with_tests<'a>(
+    recipe_text: &str,
+    on_titles: impl Iterator<Item = &'a Test>,
+    test: &'a Test,
+) -> String {
     #[derive(Serialize)]
     struct Tests<'a> {
-        test: [&'a Test; 1],
+        test: Vec<&'a Test>,
     }
     let mut out = String::from("#:schema ../recipe.schema.json\n");
     let mut in_test = false;
@@ -112,7 +126,10 @@ fn with_test(recipe_text: &str, test: &Test) -> String {
             out.push('\n');
         }
     }
-    let block = toml::to_string(&Tests { test: [test] }).expect("test serializes");
+    let block = toml::to_string(&Tests {
+        test: on_titles.chain([test]).collect(),
+    })
+    .expect("tests serialize");
     out.trim_end().to_owned() + "\n\n" + block.trim_end() + "\n"
 }
 
@@ -122,7 +139,8 @@ fn excerpt(recipe: &Recipe, url: &str, page: &str, at: Timestamp) -> Result<Stri
     if whole.current.is_none() {
         return Err("nothing is on air on the page: try again while a track is playing".into());
     }
-    let candidates = match &recipe.extract {
+    let (_, extract) = recipe.page().ok_or(NO_PAGE)?;
+    let candidates = match extract {
         Extract::Html(fields) => html_excerpts(fields, page, url, at)?,
         Extract::Json(fields) => json_excerpts(fields, page)?,
         Extract::Text(pattern) => text_excerpt(&pattern.pattern, page).into_iter().collect(),
@@ -464,7 +482,7 @@ mod tests {
         assert_eq!(text.matches("[[test]]").count(), 1, "{text}");
         let written = Recipe::from_toml(text).unwrap();
         let test = &written.tests[0];
-        assert_eq!(test.page, "../fixtures/frequence7.html");
+        assert_eq!(test.page.as_deref(), Some("../fixtures/frequence7.html"));
         assert_eq!(
             test.title.as_deref(),
             Some("Children Of Fire And Sacrifices")
@@ -472,6 +490,26 @@ mod tests {
         assert_eq!(test.started_at.as_deref(), Some("2026-11-04T21:36:51Z"));
         assert_eq!(test.next_title.as_deref(), Some("Nino"));
         assert!(check::run_test(&written, test, fixture).is_empty());
+    }
+
+    #[test]
+    fn tests_on_titles_stay_in_the_shared_recipe() {
+        let text =
+            FREQUENCE7.replace("schema = 1", "schema = 3") + "\n[[test]]\nkept = [\"Nino - A\"]\n";
+        let recipe = Recipe::from_toml(&text).unwrap();
+        let at: Timestamp = AT.parse().unwrap();
+        let shared = prepare(
+            "frequence7",
+            &text,
+            &recipe,
+            "https://example.org/",
+            PAGE,
+            at,
+        );
+        let written = Recipe::from_toml(&shared.unwrap().recipe).unwrap();
+        assert_eq!(written.tests.len(), 2);
+        assert_eq!(written.tests[0].kept, ["Nino - A"]);
+        assert!(written.tests[1].page.is_some());
     }
 
     #[test]

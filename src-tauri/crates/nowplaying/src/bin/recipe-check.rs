@@ -3,7 +3,7 @@
 //!
 //! ```text
 //! recipe-check validate <recipe.toml>...        check the format
-//! recipe-check test <recipe.toml>...            replay each recipe's [[test]] fixtures
+//! recipe-check test <recipe.toml>...            replay each recipe's [[test]]
 //! recipe-check run <recipe.toml> [--page FILE] [--at RFC3339]
 //!                                               show what the recipe reads (live without --page,
 //!                                               needs the `cli` feature)
@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use soundfolk_nowplaying::check;
-use soundfolk_nowplaying::recipe::{json_schema, Recipe};
+use soundfolk_nowplaying::recipe::{json_schema, Recipe, Test};
 use soundfolk_nowplaying::Timestamp;
 
 const USAGE: &str = "usage: recipe-check validate|test <recipe.toml>... \
@@ -96,24 +96,18 @@ fn test(paths: &[String]) -> Result<(), String> {
             println!("FAIL  {}: no [[test]]", path.display());
         }
         for t in &recipe.tests {
-            let page_path = path.parent().unwrap_or(Path::new(".")).join(&t.page);
-            let failures = match std::fs::read_to_string(&page_path) {
-                Ok(page) => {
-                    let mut failures = check::run_test(&recipe, t, &page);
-                    failures.extend(soundfolk_nowplaying::fixture::oversized(&recipe, &page));
-                    failures
-                }
-                Err(e) => vec![format!("{}: {e}", page_path.display())],
+            let (what, failures) = match &t.page {
+                Some(page) => (page.as_str(), test_page(path, &recipe, t, page)),
+                None => ("titles", check::run_title_test(&recipe, t)),
             };
             if failures.is_empty() {
                 passed += 1;
-                println!("ok    {} ({})", path.display(), t.page);
+                println!("ok    {} ({what})", path.display());
             } else {
                 failed += 1;
                 println!(
-                    "FAIL  {} ({})\n      {}",
+                    "FAIL  {} ({what})\n      {}",
                     path.display(),
-                    t.page,
                     failures.join("\n      ")
                 );
             }
@@ -125,6 +119,27 @@ fn test(paths: &[String]) -> Result<(), String> {
     } else {
         Err("some tests failed".into())
     }
+}
+
+/// Replays a saved page, given relative to the recipe file.
+fn test_page(path: &Path, recipe: &Recipe, test: &Test, page: &str) -> Vec<String> {
+    let page_path = path.parent().unwrap_or(Path::new(".")).join(page);
+    match std::fs::read_to_string(&page_path) {
+        Ok(page) => {
+            let mut failures = check::run_test(recipe, test, &page);
+            failures.extend(soundfolk_nowplaying::fixture::oversized(recipe, &page));
+            failures
+        }
+        Err(e) => vec![format!("{}: {e}", page_path.display())],
+    }
+}
+
+/// The address of the recipe's page, for the commands that read it.
+fn page_url(recipe: &Recipe) -> Result<&str, String> {
+    let (fetch, _) = recipe
+        .page()
+        .ok_or("the recipe reads no page: only `validate` and `test` apply")?;
+    Ok(&fetch.url)
 }
 
 fn run(args: &[String]) -> Result<(), String> {
@@ -173,7 +188,7 @@ fn page_and_time(recipe: &Recipe, args: &[String]) -> Result<(String, Timestamp)
             std::fs::read_to_string(page).map_err(|e| format!("{page}: {e}"))?,
             None,
         ),
-        None => fetch(&recipe.fetch.url)?,
+        None => fetch(page_url(recipe)?)?,
     };
     Ok((page, at.or(date).unwrap_or_else(Timestamp::now)))
 }
@@ -194,7 +209,7 @@ fn fixture(args: &[String]) -> Result<(), String> {
     }
     let (page, at) = page_and_time(&recipe, args)?;
     let shared =
-        soundfolk_nowplaying::fixture::prepare(&id, &text, &recipe, &recipe.fetch.url, &page, at)?;
+        soundfolk_nowplaying::fixture::prepare(&id, &text, &recipe, page_url(&recipe)?, &page, at)?;
     let dir = path.parent().unwrap_or(Path::new(".")).join("../fixtures");
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let fixture_path = dir.join(&shared.fixture_file);

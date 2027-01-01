@@ -58,7 +58,7 @@ schema = 1
 name = "Fréquence 7"
 match = { streams = ["live.aurafm.org/Frequence7"] }   # and/or stations = ["<Radio-Browser UUID>"]
 fetch = { url = "https://www.frequence7.net/player/" } # every = "30s": only a fallback hint
-ignore = ["^Jingle"]                                   # titles that are not tracks
+ignore = ["^Jingle"]                                   # titles that are not tracks (see below)
 
 [extract]
 type = "html"                 # html (CSS selectors), json (dotted paths) or text (one regex)
@@ -87,10 +87,40 @@ next_title = "Nino"
 * `end` (html and json) is when the track ends, in the same formats as `start`, for a page that gives no duration:
   `end = "endTime"`. It matters when the page does not announce the next track. An end that makes no sense (before the
   start, 12 hours later) is left out.
-* `separator` and `end` need `schema = 2`; other recipes stay at `schema = 1`, which older apps read.
+* `separator` and `end` need `schema = 2`, recipes without a page and tests on titles `schema = 3`; other recipes
+  stay at `schema = 1`, which older apps read.
 * A recipe's **id** is its file name without `.toml`. Layers, highest first: local, shared, bundled. A recipe
   replaces the ones with the same id below it, whatever their `match` says; otherwise the first layer whose recipe
   matches wins. A local file that does not load is reported, and the recipe below it stays in use.
+
+### Titles that are not tracks
+`ignore` lists regular expressions matched against the whole title (`Artist - Title`): jingles, ads, shows. A title
+that matches one is never logged in the history nor notified, **wherever it comes from**, the stream included, and
+even with web titles turned off (nothing is fetched for it). What the player shows depends on the source:
+
+* **on a page**, the title is skipped and the previous one stays;
+* **in the stream** (or on the server's status page), it is shown: it is what the listener hears now, and keeping the
+  last track during an hour-long show would be wrong.
+
+When the stream announces its titles, there is no page to read: the recipe has neither `fetch` nor `extract`, and
+needs `ignore`. Such a recipe is not a source of titles, so the server's status page is still tried if the stream
+says nothing.
+
+```toml
+#:schema ../recipe.schema.json
+schema = 3
+name = "Radio BLV"
+match = { stations = ["429e18ff-2486-400b-9e0d-0b7932a38cc0"], streams = ["live.aurafm.org/RadioBLV"] }
+ignore = ['^Jingle Radio BLV$', '(?i)^\[([éÉe]mission|spot)\]']
+
+[[test]]                      # on titles instead of a `page`
+ignored = ["Jingle Radio BLV", "[Emission] Chez Tonton"]
+kept = ["Kalandra - Till The End"]
+```
+
+Keep the patterns narrow: `^Jingle` alone would also drop a "Jingle Bells" announced without its artist. `kept` is
+there to catch that. `(?i)` ignores case for unaccented letters only: write `[éÉ]`. *Share this recipe* does not handle these recipes (there is no excerpt to send): propose the
+file on the repository.
 
 ### The shared list
 New recipes and fixes go to [`getsoundfolk/soundfolk-recipes`](https://github.com/getsoundfolk/soundfolk-recipes)
