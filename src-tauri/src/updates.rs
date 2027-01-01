@@ -21,13 +21,13 @@ use std::sync::{Arc, RwLock};
 
 use semver::Version;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Manager, State};
 use tokio::sync::Notify;
 
 use crate::daily_list::{self, Files, CHECK_EVERY, FIRST_CHECK};
 use crate::db::{settings, Database};
 use crate::error::{AppError, AppResult};
-use crate::events;
+use crate::events::Event;
 use crate::state::{blocking, with_db};
 
 pub const DEFAULT_URL: &str =
@@ -256,9 +256,7 @@ pub fn start(app: &AppHandle, updates: Arc<Updates>, cache_dir: Option<PathBuf>)
                     Ok(Some(latest)) => {
                         tracing::info!("latest release: {}", latest.release.version);
                         updates.set(latest);
-                        if let Err(e) = app.emit(events::UPDATE_AVAILABLE, ()) {
-                            tracing::warn!("failed to emit {}: {e}", events::UPDATE_AVAILABLE);
-                        }
+                        app.state::<crate::App>().emit(Event::UpdateAvailable(()));
                     }
                     Ok(None) => tracing::debug!("latest release: unchanged"),
                     Err(e) => tracing::warn!("latest release: {e}"),

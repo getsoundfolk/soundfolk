@@ -17,7 +17,7 @@ use tauri::{
 
 use crate::{
     db::{settings, Database},
-    mini, notifications, tray,
+    mini, show_window_state, App,
 };
 
 /// Label of the main window, as declared in `tauri.conf.json` (`create: false`: opened in `setup`).
@@ -31,6 +31,14 @@ pub struct WindowGeometry(Mutex<Option<(PhysicalPosition<i32>, PhysicalSize<u32>
 /// the database once at launch ([`read_theme`]), then followed here: the main thread, which opens
 /// the window, must not wait for the database.
 static LIGHT: AtomicBool = AtomicBool::new(false);
+
+/// Whether the main window has the focus. Followed from its events, never asked from Tauri: a title
+/// arrives on the audio thread, which must not wait for the main thread.
+static FOREGROUND: AtomicBool = AtomicBool::new(false);
+
+pub fn in_foreground() -> bool {
+    FOREGROUND.load(Ordering::Relaxed)
+}
 
 /// The page's background in each theme: `--color-bg` in `app.css`.
 fn background(light: bool) -> Color {
@@ -228,14 +236,14 @@ pub fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
     // Track notifications are only for when the window does not have the focus.
     if window.label() == MAIN_WINDOW {
         match event {
-            WindowEvent::Focused(focused) => notifications::set_foreground(*focused),
-            WindowEvent::Destroyed => notifications::set_foreground(false),
+            WindowEvent::Focused(focused) => FOREGROUND.store(*focused, Ordering::Relaxed),
+            WindowEvent::Destroyed => FOREGROUND.store(false, Ordering::Relaxed),
             _ => {}
         }
         match event {
-            WindowEvent::Destroyed => tray::show_window_state(window.app_handle(), mini::is_open()),
+            WindowEvent::Destroyed => show_window_state(&window.state::<App>(), mini::is_open()),
             WindowEvent::Resized(_) | WindowEvent::Focused(_) => {
-                tray::show_window_state(window.app_handle(), window_shown(window.app_handle()))
+                show_window_state(&window.state::<App>(), window_shown(window.app_handle()))
             }
             _ => {}
         }

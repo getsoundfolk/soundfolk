@@ -1,0 +1,62 @@
+[package]
+name = "soundfolk-blitz"
+description = "Soundfolk drawn by Blitz instead of a web view (experimental)"
+version = "0.0.0"
+edition = "2024"
+license = "MPL-2.0"
+publish = false
+
+# A workspace of its own: its pre-release crates stay out of the lock file, the audits and the
+# releases of the app in `src-tauri`.
+[workspace]
+
+[dependencies]
+# Audio, database, catalog, titles: the same code as the Tauri app
+soundfolk-core = { path = "../src-tauri/crates/core" }
+
+# The window: Dioxus components drawn on the CPU by Blitz. Pre-releases, pinned together
+# (dioxus-native asks for these exact versions of Blitz and winit).
+dioxus-native = { version = "=0.8.0-alpha.4", default-features = false, features = [
+    "data-uri",
+    "html",
+    "prelude",
+    "scrollbars",
+    "svg",
+    "system-fonts",
+    "text-transform-icu",
+    "vello-cpu-softbuffer",
+] }
+blitz-dom = { version = "=0.3.0-beta.6", default-features = false }
+blitz-html = { version = "=0.3.0-beta.6", default-features = false }
+blitz-shell = { version = "=0.3.0-beta.6", default-features = false }
+winit = "=0.31.0-beta.4"
+
+tokio = { version = "1", features = ["sync", "time"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Gives the heap back once the window is closed
+libc = "0.2"
+
+[dev-dependencies]
+soundfolk-core = { path = "../src-tauri/crates/core", features = ["test-support"] }
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+
+# As in src-tauri/Cargo.toml
+[profile.dev.package."*"]
+debug = false
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true

@@ -29,13 +29,13 @@ commits, is in the history of this file (`git log -p docs/99-analysis.md`).
 ## 1. Bugs and security
 
 - [x] **1.1 ✔ SQLite in the player state listener** (brings back 5.1 of the last audit). The state
-  listener ([lib.rs](../src-tauri/src/lib.rs) `start_player`) runs under the `Status` lock, often
+  listener ([startup.rs](../src-tauri/crates/core/src/startup.rs) `start_player`) runs under the `Status` lock, often
   on the decoder thread (`audible`, `failed`), and from `favorite_repair::look_up` with the engine
   `Mutex` held. Two of its steps use the database:
   - `favorite_repair::on_state` → `save_new_address`
-    ([favorite_repair.rs](../src-tauri/src/favorite_repair.rs)): `list_favorites` then
+    ([favorite_repair.rs](../src-tauri/crates/core/src/favorite_repair.rs)): `list_favorites` then
     `add_favorite`, a write that also updates `listening_history`;
-  - `media_controls::on_state` ([media_controls.rs](../src-tauri/src/media_controls.rs)), when
+  - `media_controls::on_state` ([media_controls.rs](../src-tauri/crates/core/src/media_controls.rs)), when
     skipping a dead favorite: `list_favorites` and `station_name`.
 
   While an export or a stats query holds `Mutex<Connection>`, the decoder stops filling its
@@ -49,8 +49,8 @@ commits, is in the history of this file (`git log -p docs/99-analysis.md`).
   in the listener.
 - [x] **1.2 ✔ After a terminal error, the web titles keep coming.** `decoder/retry.rs` ends with
   `reporter.failed(...)`, which publishes `Error` but does not cancel the session; the `Session`
-  lives until the next command ([audio/mod.rs](../src-tauri/src/audio/mod.rs) `EngineCtx::run`).
-  The web title task ([now_playing/mod.rs](../src-tauri/src/now_playing/mod.rs) `run`/`follow`) therefore
+  lives until the next command ([audio/mod.rs](../src-tauri/crates/core/src/audio/mod.rs) `EngineCtx::run`).
+  The web title task ([now_playing/mod.rs](../src-tauri/crates/core/src/now_playing/mod.rs) `run`/`follow`) therefore
   keeps polling the recipe page, and `Reporter::web_title` keeps publishing, since
   `update_now_playing` checks only the cancel flag. A recipe station that stops broadcasting at
   night fills the history with titles nobody heard, for hours; the sound output also stays open.
@@ -70,13 +70,13 @@ commits, is in the history of this file (`git log -p docs/99-analysis.md`).
   Done: the title task of a `public_only` session uses `public_client()` and checks each address
   (`SessionClient`), recipe pages included.
 - [x] **1.4 Database work on Tokio workers** (brings back 5.4):
-  - `Covers::resolve` ([covers.rs](../src-tauri/src/covers.rs)) reads the cover sources and
+  - `Covers::resolve` ([covers.rs](../src-tauri/crates/core/src/covers.rs)) reads the cover sources and
     `cached_cover` synchronously, from the logo task, the end of the lookup task and the async
     command `set_cover_sources`;
   - `mini::open` reads two settings on the main thread ([mini.rs](../src-tauri/src/mini.rs)),
     so the mini window waits for the database lock;
   - `export` reads the whole history and the likes with `u32::MAX` under the connection lock
-    ([export.rs](../src-tauri/src/export.rs)), which holds up everything else for seconds on a
+    ([export.rs](../src-tauri/crates/core/src/export.rs)), which holds up everything else for seconds on a
     history of several years.
 
   Proposal: `blocking`/`with_db` around `resolve`; the mini settings read in the command before
@@ -86,7 +86,7 @@ commits, is in the history of this file (`git log -p docs/99-analysis.md`).
   thread, and its position saved from a blocking thread when it closes; the export reads the
   history 2,000 entries at a time (`Database::history_before`), the lock let go between pages.
   The likes, a short list, are still read at once.
-- [x] **1.5 ✔ `is_catalog_id` checks only the length** ([player.rs](../src-tauri/src/player.rs):
+- [x] **1.5 ✔ `is_catalog_id` checks only the length** ([player.rs](../src-tauri/crates/core/src/player.rs):
   `!starts_with("user:") && len == 36`). A station played from the history without an id uses its
   URL as id; a 36-character URL is then taken for a Radio-Browser UUID: a click is sent for it, it
   is looked up as a recipe station, and a personal LAN station gets `public_only` and is refused.
@@ -97,7 +97,7 @@ commits, is in the history of this file (`git log -p docs/99-analysis.md`).
   personal station, another question.
 - [x] **1.6 A title of the old station can be logged under the new one.** `start_station` sets
   `on_air` before `engine.play`, and the old session is cancelled only when the engine thread takes
-  the command; [listening.rs](../src-tauri/src/listening.rs) reads `on_air` when a title arrives.
+  the command; [listening.rs](../src-tauri/crates/core/src/listening.rs) reads `on_air` when a title arrives.
   A title of station A arriving in that window is logged and shown as B's. Proposal: the station
   id carried by the session's `Reporter` and sent with each event.
   Done otherwise: `play()` silences the session playing at once (its cancel flag is shared with
@@ -113,7 +113,7 @@ commits, is in the history of this file (`git log -p docs/99-analysis.md`).
   duplicate key (`each_key_duplicate`). Proposal: `station_id` in `Skipped`. Done.
 - [x] **1.9 `public_net::is_public` misses ranges:** NAT64 `64:ff9b::/96` with a private IPv4
   inside (live on IPv6-only networks), 6to4 `2002::/16`, site-local `fec0::/10`; `192.0.0.0/24`,
-  `198.18.0.0/15`, `240.0.0.0/4`. [public_net.rs](../src-tauri/src/http/public_net.rs). Proposal:
+  `198.18.0.0/15`, `240.0.0.0/4`. [public_net.rs](../src-tauri/crates/core/src/http/public_net.rs). Proposal:
   extend the match and its tests. Done, with documentation ranges too; NAT64 and 6to4 addresses
   are as public as the IPv4 address inside.
 
@@ -126,7 +126,7 @@ commits, is in the history of this file (`git log -p docs/99-analysis.md`).
   Done: `daily_list::refresh` reads the ETag, parses and writes on a blocking thread;
   `notification_file` and the logo writes too. Left as is: `is_due` (one `stat`).
 - [x] **2.2 The engine thread reads SQLite on every Play** (`WriteBehind::recall`/`guess`,
-  [loudness.rs](../src-tauri/src/audio/loudness.rs)): an export delays the station's start and a
+  [loudness.rs](../src-tauri/crates/core/src/audio/loudness.rs)): an export delays the station's start and a
   `Stop` queued behind it. Proposal: read the level in `start_station`, already on a blocking
   thread, and pass it in `Command::Play`.
   Done: `start_station` reads the level (`loudness::Recalled`) and passes it in `StationRef`; the
@@ -170,9 +170,9 @@ commits, is in the history of this file (`git log -p docs/99-analysis.md`).
 - [x] **3.1 Large modules.** `now_playing.rs` (1,260 lines): page fetching and charset decoding
   (~120 lines) belong in `http` or a `page.rs`. `audio/mod.rs` (~920 lines of code, ~870 of
   tests): `Cancel`/`ScopedHook` and `Reporter`/`StreamMeta` can each be a file.
-  Done: [http/page.rs](../src-tauri/src/http/page.rs) reads a page in its charset with the
-  site's clock; [audio/cancel.rs](../src-tauri/src/audio/cancel.rs) and
-  [audio/reporter.rs](../src-tauri/src/audio/reporter.rs), each with its tests. The test server
+  Done: [http/page.rs](../src-tauri/crates/core/src/http/page.rs) reads a page in its charset with the
+  site's clock; [audio/cancel.rs](../src-tauri/crates/core/src/audio/cancel.rs) and
+  [audio/reporter.rs](../src-tauri/crates/core/src/audio/reporter.rs), each with its tests. The test server
   of the `http` tests is shared (`http::serve`).
 - [x] **3.2 Large components.** `StationBrowser.svelte` (494 lines) holds the tab bar, the search,
   favorites with reordering, My stations and the M3U export: a `ListenPanel` and a
@@ -204,7 +204,7 @@ commits, is in the history of this file (`git log -p docs/99-analysis.md`).
 - [x] Missing partial index for open sessions: the heartbeat, start and stop run `WHERE ended_at
   IS NULL` on `listening_sessions` every minute, a full scan that grows forever. Migration 8:
   `CREATE INDEX … ON listening_sessions(ended_at) WHERE ended_at IS NULL`.
-- [x] `toggle_mute` reads, then locks again to write ([volume.rs](../src-tauri/src/volume.rs)):
+- [x] `toggle_mute` reads, then locks again to write ([volume.rs](../src-tauri/crates/core/src/volume.rs)):
   two quick tray toggles can set the same value. Flip under one lock.
 - [x] Startup work before the first window: `recipe_list::start` parses the cached list on the
   main thread, and a history re-parse runs in `Database::open` when the parser changes.

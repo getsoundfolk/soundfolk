@@ -10,7 +10,9 @@ Soundfolk strictly decouples the user interface, the performance-critical logic 
 └──────────────────────▲────────────────────────┘
                        │ Tauri IPC (commands & events)
 ┌──────────────────────▼────────────────────────┐
-│                 Rust backend                  │
+│        Tauri app (commands, windows)          │
+├───────────────────────────────────────────────┤
+│           soundfolk-core (Rust)               │
 │ ┌──────────────┐ ┌───────────┐ ┌────────────┐ │
 │ │ Audio engine │ │  Catalog  │ │   Local    │ │
 │ │ (Symphonia / │ │ (Catalog- │ │  database  │ │
@@ -30,6 +32,30 @@ Soundfolk strictly decouples the user interface, the performance-critical logic 
 * All backend calls go through one typed client, `src/lib/api.ts`. Its commands, their types and the
   events' payloads come from `src/lib/bindings.ts`, generated from the Rust code by
   [tauri-specta](https://github.com/specta-rs/tauri-specta) (`src-tauri/src/bindings.rs`).
+
+### Core (`src-tauri/crates/core`) and the two apps
+`soundfolk-core` holds everything but the window, and knows no toolkit. Two apps are built on it:
+
+| | Tauri app (`src-tauri/src`, `src/`) | Blitz app (`src-blitz`) |
+|---|---|---|
+| Interface | Svelte 5 in the system's web view | Dioxus components drawn by [Blitz](https://github.com/DioxusLabs/blitz), no web view |
+| Status | the published app | experimental, Linux only, not published |
+| Build | `npm run tauri build` | `cargo build --release --manifest-path src-blitz/Cargo.toml` |
+| Files (§5) | `soundfolk` folders | `soundfolk-blitz` folders, never the same database |
+
+* **`App`** (`app.rs`) is a handle to the services (database, player, covers…), cheap to clone. `startup.rs` opens,
+  starts and ends them, in the same order for both apps.
+* **`Host`** (`app.rs`) is what an app provides: showing its window, quitting, running a job on the main thread,
+  taking in the events.
+* **`Event`** (`events.rs`) is what the core announces: the Tauri app forwards it to the web view under its name, the Blitz
+  app updates the state its window draws (`src-blitz/src/player.rs`).
+* **Two binaries, not two Cargo features:** the checks run with `--all-features`, which two exclusive toolkits could not
+  pass. `src-blitz` is also a workspace of its own, so that its pre-release crates stay out of the lock file,
+  the audits and the releases of the published app.
+* **One set of styles:** `src-blitz/build.rs` takes `src/app.css` and the CSS modules it needs from `src/`, and
+  prefixes each class with its module. `src-blitz/src/ui/blitz.css` adds what Blitz lacks (range inputs,
+  placeholders). Blitz never matches `:focus-visible` and presses no button from the keyboard: `scope.rs` and
+  `ui/button.rs` make up for it.
 
 ### Backend (Rust & Tauri v2)
 * **Performance & safety:** memory management and intensive I/O without a garbage collector.
@@ -78,6 +104,8 @@ never to be changed once released). Folders are named `soundfolk` rather than af
 * `soundfolk.db` (SQLite, WAL) is in the data folder; local recipes are in `<settings>/recipes`, next to
   `recipe.schema.json`.
 * On macOS the web view keeps its data where WebKit decides (per bundle identifier), not in these folders.
+* The Blitz app has the same layout under `soundfolk-blitz`, with `instance.sock` and `lock` in the data folder: a second
+  launch opens the window of the first.
 * Under Flatpak these folders are inside the sandbox (`~/.var/app/io.github.getsoundfolk.soundfolk/…`).
 
 ## 6. Memory
@@ -122,3 +150,17 @@ Measured on 2026-11-11 (release build of `1a34174`, Linux x86_64, X11, WebKitGTK
   `org.kde.StatusNotifierWatcher` on that bus (without one the window opens even with `--hidden`), playback started
   through MPRIS (`org.mpris.MediaPlayer2.Player.Play` plays the last station) and the window closed with
   `wmctrl -c`.
+
+### The Blitz app
+Measured on 2027-01-01 with the nightly of that day, both apps at once, on the same local stream, under Xvfb (so without a GPU),
+five to ten seconds after each step: compare the two columns with each other, not with the table above.
+
+| Situation (PSS + Swap) | Blitz app | Tauri app |
+|---|---|---|
+| Hidden, stopped | 20.1 MiB | 27.7 MiB |
+| Hidden, playing | 28.6 MiB | 34.7 MiB |
+| Window open | **44.7 MiB** | 146.6 MiB |
+| Window closed after being open | **40.8 MiB** ✅ | 78.2 MiB ❌ |
+
+The last two lines are those of the third opening; the first one reads 0.4 to 0.7 MiB less for Blitz, 2 to 4 MiB less
+for Tauri. The Blitz app does less (no covers, lists or stats), so part of the gap would go with them.

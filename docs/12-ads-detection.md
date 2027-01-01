@@ -35,7 +35,7 @@ Only 1 station in 24 RadioKing stations sent this, once, on connect. The share o
 known. AdsWizz serves the stream behind the platform's own URL, so the station list in Radio-Browser cannot tell
 these stations apart. Measuring it is the first task (section 4).
 
-Today [`icy.rs`](../src-tauri/src/audio/icy.rs) reads only `StreamTitle` and returns `None` when it is empty, so
+Today [`icy.rs`](../src-tauri/crates/core/src/audio/icy.rs) reads only `StreamTitle` and returns `None` when it is empty, so
 the rest of the block is dropped. The first change is to parse the whole block into its keys and pass the ad keys
 on.
 
@@ -109,9 +109,9 @@ station it matches shows the reason on its sheet: "Stream served by an ad platfo
   notification for it.
 
 ### 3.2 History, stats, covers
-* `journalize_title` ([listening.rs](../src-tauri/src/listening.rs)) writes nothing for an ad, and the track that comes after
+* `journalize_title` ([listening.rs](../src-tauri/crates/core/src/listening.rs)) writes nothing for an ad, and the track that comes after
   it is logged as usual.
-* No cover lookup ([covers.rs](../src-tauri/src/covers.rs)) and no MusicBrainz query for an ad.
+* No cover lookup ([covers.rs](../src-tauri/crates/core/src/covers.rs)) and no MusicBrainz query for an ad.
 * A title detected by the heuristic (2.4) gets the same treatment. Because that can be wrong, the station sheet
   says which signal matched.
 

@@ -95,7 +95,7 @@ New recipes and fixes go to [`getsoundfolk/soundfolk-recipes`](https://github.co
 `https://getsoundfolk.github.io/soundfolk-recipes/v1/recipes.json` (`{"schema": 1, "recipes": [{"id": …, …}]}`;
 `v1` is the list format, each recipe keeps its own `schema`).
 
-`src-tauri/src/recipe_list.rs`: the cached list (`<cache dir>/recipes/recipes.json`) is used at startup; it is
+`src-tauri/crates/core/src/recipe_list.rs`: the cached list (`<cache dir>/recipes/recipes.json`) is used at startup; it is
 downloaded again when older than 24 h, with `If-None-Match`, only while web titles are on (GitHub sees the IP
 address). A list that does not parse is ignored; entries this version cannot read are skipped one by one. The
 station playing moves to its new recipe without interrupting the sound. `SOUNDFOLK_RECIPES_URL` overrides the

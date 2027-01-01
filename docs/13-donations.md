@@ -76,7 +76,7 @@ URL and ticks the licence box. A bot checks it and opens the pull request. Only 
 
 ### 2.4 In the app
 * `v1/stations.json` (`id`, `name`, `match`, `donate`) is downloaded once a day with `If-None-Match` and cached
-  ([donations.rs](../src-tauri/src/donations.rs), on the same code as the recipes: `daily_list.rs`). Unknown keys
+  ([donations.rs](../src-tauri/crates/core/src/donations.rs), on the same code as the recipes: `daily_list.rs`). Unknown keys
   are ignored, so new optional fields keep `v1`; another `version` is refused. `SOUNDFOLK_STATIONS_URL` replaces
   the address.
 * Downloaded **even when web titles are off** (⚙ › Privacy): the list is part of the catalog, and GitHub sees the

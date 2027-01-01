@@ -98,6 +98,20 @@ calls and the events it never listens to, which neither Rust nor knip sees.
 fails when it is out of date, and writes it again, so after changing a command or one of its types run
 `cargo test bindings` in `src-tauri` and commit the new file.
 
+The experimental app drawn by Blitz ([`src-blitz`](src-blitz), see
+[docs/02-architecture.md](docs/02-architecture.md)) is a Cargo workspace of its own, which the commands above do
+not reach. After a change in it, in the core's public API or in the styles it takes from `src/`, run:
+
+```bash
+cd src-blitz
+cargo fmt
+cargo clippy --all-targets -- -D warnings
+cargo test
+```
+
+It needs `libasound2-dev` and `libfontconfig1-dev` on Debian and Ubuntu, and `cargo run --release` starts it. Its CI
+job never fails the run: a red one still asks to be looked at.
+
 New source files start with `SPDX-License-Identifier: MPL-2.0` (as a comment);
 `.github/scripts/check-spdx.sh` checks it.
 

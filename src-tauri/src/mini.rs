@@ -153,7 +153,7 @@ pub fn open(app: &AppHandle, remembered: &Remembered) -> tauri::Result<()> {
     }
     OPEN.store(true, Ordering::Relaxed);
     remember_last(app, true);
-    crate::tray::show_window_state(app, true);
+    crate::show_window_state(&app.state::<crate::App>(), true);
     // Last, once the mini player is up: if it failed, the main window stays.
     if let Some(main) = app.get_webview_window(crate::windows::MAIN_WINDOW) {
         main.close()?;
@@ -178,7 +178,10 @@ pub fn close(app: &AppHandle) {
     if let Err(e) = window.destroy() {
         tracing::warn!("mini player not closed: {e}");
     }
-    crate::tray::show_window_state(app, crate::windows::main_window_shown(app));
+    crate::show_window_state(
+        &app.state::<crate::App>(),
+        crate::windows::main_window_shown(app),
+    );
 }
 
 /// Switches between the full and the compact size, and keeps the choice.
@@ -303,8 +306,12 @@ pub async fn set_mini_compact(app: AppHandle, compact: bool) -> Result<(), Strin
 /// Next or previous favorite, as the media keys and the tray do it. Unlike them, the mini player
 /// has a window to show a failure in.
 #[tauri::command]
-pub async fn switch_favorite(app: AppHandle, forward: bool) -> Result<(), String> {
-    crate::state::blocking(move || crate::media_controls::switch_favorite(&app, forward))
+pub async fn switch_favorite(
+    services: tauri::State<'_, crate::App>,
+    forward: bool,
+) -> Result<(), String> {
+    let services = services.inner().clone();
+    crate::state::blocking(move || crate::media_controls::switch_favorite(&services, forward))
         .await
         .map_err(|e| e.to_string())
 }

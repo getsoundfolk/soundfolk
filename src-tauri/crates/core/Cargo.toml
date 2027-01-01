@@ -1,0 +1,85 @@
+[package]
+name = "soundfolk-core"
+description = "Soundfolk without its window: audio engine, database, catalog, titles"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# What the tests of the crates built on this one need: an in-memory database, sample data.
+test-support = []
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# The types the window receives, for its TypeScript bindings. Pinned: this is a release candidate.
+specta = { version = "=2.0.0-rc.29", features = ["derive"] }
+thiserror = "2"
+tracing = "0.1"
+url = "2"
+
+# Local database (SQLite statically compiled, no system dependency)
+rusqlite = { version = "0.44", features = ["bundled"] }
+
+# Desktop audio engine, 100% Rust
+#   stream-download : HTTP network buffer (reqwest re-exported, rustls TLS)
+#   symphonia       : demuxing + decoding MP3 / AAC (ADTS & MP4) / Ogg Vorbis / FLAC / WAV
+#   cpal            : sound card output (ALSA by default on Linux)
+#   rtrb            : lock-free SPSC ring buffer between decoder and audio callback
+stream-download = { version = "0.25", default-features = false, features = ["reqwest", "reqwest-rustls"] }
+symphonia = { version = "0.6", default-features = false, features = ["mp3", "aac", "isomp4", "ogg", "vorbis", "flac", "wav", "pcm", "id3v2"] }
+cpal = "0.18"
+rtrb = "0.4"
+# Same reqwest as stream-download's, with gzip: the shared recipe list and station pages come
+# compressed. The audio client turns it off (`no_gzip`).
+reqwest = { version = "0.13", default-features = false, features = ["gzip"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "sync", "macros"] }
+rubato = "5.0.1"
+# Constant volume: ITU-R BS.1770 loudness of the stream, for a per-station gain (docs/11-loudness.md)
+ebur128 = { version = "0.1.11", default-features = false }
+
+# Track titles: accent folding for comparison keys
+unicode-normalization = "0.1"
+# Titles of streams without metadata: recipes, server status pages, scheduling (no I/O)
+soundfolk-nowplaying = { path = "../nowplaying" }
+# HTTP `Date` headers and timestamps
+jiff = { version = "1.0", default-features = false, features = ["std"] }
+# Station pages in another charset than UTF-8 (Latin-1 and the like), decoded as a browser does
+encoding_rs = "0.8"
+# Station logos kept on disk, handed to the window inline (`data:` addresses); share links
+base64 = "0.23"
+# The QR code of a share link, as SVG (docs/16-sharing.md §4.1)
+qrcode = { version = "0.15", default-features = false, features = ["svg"] }
+
+[target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))'.dependencies]
+# Track notifications (Settings): on Linux through D-Bus with the zbus already there, no image support
+notify-rust = { version = "4.18", default-features = false, features = ["z"] }
+# System media controls: MPRIS on Linux, through pure Rust D-Bus (zbus), no libdbus needed;
+# Now Playing (MediaPlayer) on macOS; the System Media Transport Controls on Windows
+souvlaki = { version = "0.9", default-features = false, features = ["use_zbus"] }
+
+# Wake from sleep, for the stream to reconnect at once, Internet access as Windows sees it, and the
+# hidden window and thread of the media controls
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_System_Power",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_Networking_WinSock",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Com",
+    "Win32_Graphics_Gdi",
+] }
+
+# Internet access as macOS sees it: the Network.framework path monitor takes a block
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+
+# Internet access as the desktop sees it (portal, NetworkManager)
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = "5"
+# Notification area icon: StatusNotifierItem, so that a left click reaches the app (see tray.rs)
+ksni = "0.3.6"

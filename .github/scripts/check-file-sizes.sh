@@ -33,7 +33,7 @@ while IFS= read -r -d '' file; do
   # The lines before the test module.
   lines=$(awk '/^(pub(\([a-z]+\))? )?mod tests/ { exit } { n++ } END { print n + 0 }' "$file")
   check "$file" "$lines" "$RUST_MAX"
-done < <(git ls-files -z -- 'src-tauri/*.rs')
+done < <(git ls-files -z -- 'src-tauri/*.rs' 'src-blitz/*.rs')
 
 while IFS= read -r -d '' file; do
   [ -f "$file" ] || continue

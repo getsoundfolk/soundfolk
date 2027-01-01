@@ -115,15 +115,17 @@ Tauri v2 + Svelte 5, a Rust audio engine (`stream-download` → `symphonia` → 
 
 | Path                           | Role                                                                                                    |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| `src-tauri/src/`               | Rust back end: audio engine (`audio/`), catalog (`catalog/`), SQLite (`db/`), Tauri commands (`commands.rs`) |
+| `src-tauri/crates/core/`       | Everything but the window: audio engine (`audio/`), catalog (`catalog/`), SQLite (`db/`), events (`events.rs`) |
+| `src-tauri/src/`               | The Tauri app on that core: commands (`commands.rs`), windows, updates                                  |
 | `src-tauri/crates/nowplaying/` | Network-free engine reading the title on air from a station's web page, for streams without metadata    |
 | `src-tauri/recipes/`           | The stations' recipes for that engine, their test pages and `recipe.schema.json`                        |
 | `src/`                         | Svelte 5 front end (CSS Modules); `src/lib/bindings.ts` is generated from the Rust code                 |
+| `src-blitz/`                   | Experimental app on the same core, drawn by Blitz without a web view; not published                     |
 | `docs/`                        | Specifications, one file per topic                                                                      |
 
 The layers and how they talk are described in [docs/02-architecture.md](docs/02-architecture.md), the
 tables in [docs/03-database.md](docs/03-database.md), and the events sent to the front end, with their
-payloads, in [`src-tauri/src/events.rs`](src-tauri/src/events.rs).
+payloads, in [`src-tauri/crates/core/src/events.rs`](src-tauri/crates/core/src/events.rs).
 
 ## Thanks
 

@@ -1,6 +1,8 @@
 # Soundfolk: notes for coding agents
 
-Tauri 2 desktop app: Rust back end in `src-tauri/` (edition 2024), Svelte 5 front end in `src/`. Read
+Tauri 2 desktop app: Rust in `src-tauri/` (edition 2024), Svelte 5 front end in `src/`. Everything but the
+window is in `src-tauri/crates/core` (`soundfolk-core`, no Tauri there), shared with `src-blitz/`, an
+experimental app drawn by Blitz, in a workspace of its own (docs/02-architecture.md §2). Read
 [CONTRIBUTING.md](CONTRIBUTING.md) and the doc of the area you touch (`docs/`). Code, comments and docs
 are in English.
 
@@ -13,6 +15,8 @@ are in English.
   `cargo clippy --manifest-path src-tauri/Cargo.toml --workspace --all-targets --all-features -- -D warnings`,
   `git ls-files -z | xargs -0 npx prettier --check --ignore-unknown`, `rustfmt --edition 2024 --check <files>`
 - Typecheck: `npm run check`
+- Blitz app, after a change in `src-blitz/`, in the core's public API, or in the CSS it takes from `src/`
+  (`src-blitz/build.rs`): `cargo clippy` and `cargo test` with `--manifest-path src-blitz/Cargo.toml`
 
 ## General rules
 

@@ -6,7 +6,7 @@ here is built.
 **Today:** search has a Genre chip that can *select* `News` or `Talk` ([09-search-filters.md](09-search-filters.md)
 §3.1), but nothing *excludes* them. The history can be filtered by text and by "Liked". The stats already compute,
 per station, the share of titles that could not be split into artist and title (`unrecognised_share` in
-[`db/stats.rs`](../src-tauri/src/db/stats.rs)).
+[`db/stats.rs`](../src-tauri/crates/core/src/db/stats.rs)).
 
 ---
 

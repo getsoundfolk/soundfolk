@@ -159,9 +159,15 @@ listening stats must be crossed with the sessions.
   in the app process): `web_crash.rs` on Linux, at most three times a minute; Tauri does it on macOS.
 - [ ] The same on Windows: WebView2's `ProcessFailed` event, through `webview2-com` (a new direct dependency).
 - [ ] Measure memory on Windows and macOS, window closed, open, then closed again: only Linux has been measured.
-- [ ] A core crate without Tauri (`soundfolk-core`, next to `crates/nowplaying`), moved module by module, starting with
-  the database, the catalog and the recipes: tested without a web view, and reused by the mobile apps. Still one
-  process: a separate one for the interface was weighed and set aside (high cost, memory gain mostly on Linux).
+- [x] A core crate without Tauri (`soundfolk-core`, next to `crates/nowplaying`): tested without a web view, shared
+  with the Blitz app, and reusable by the mobile apps. Still one process: a separate one for the interface was
+  weighed and set aside (high cost, memory gain mostly on Linux).
+- [x] An experimental app on that core without a web view, drawn by Blitz (`src-blitz`, Linux, not published): player,
+  favorites, search, history, themes, icon and media keys. 45 MB window open, 41 closed again
+  (`docs/02-architecture.md` §6).
+- [ ] Decide what the Blitz app becomes. Before it could be published: a screen reader that can use it, and
+  stable releases of Dioxus Native and Blitz. Missing next to the Tauri app: covers, curated lists, stats, mini player,
+  sharing, personal stations, most settings, updates, and a try on Windows and macOS.
 
 **UI pattern to reuse**: ordered sources (drag to reorder, a switch each, a type badge, "a disabled source is never
 queried") — for "Find this track on" or recipe sources. If lyrics come one day, LRCLIB plain text is enough (no

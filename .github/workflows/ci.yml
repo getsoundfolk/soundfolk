@@ -2,7 +2,8 @@
 #
 # The checks of CONTRIBUTING.md, on every pull request and every push to main:
 #   - Rust: formatting (cargo fmt), lints (clippy, warnings fail), tests, unused dependencies;
-#     lints and tests again on Windows and macOS;
+#     lints and tests again on Windows and macOS; the same checks on the experimental Blitz app
+#     (src-blitz), which never fail the run;
 #   - front end: formatting (Prettier), lints (ESLint, Stylelint, knip, unused Tauri commands
 #     and events), types (svelte-check), build;
 #   - repository: spelling (typos), SPDX lines, file sizes, the APT signing key's expiry,
@@ -140,6 +141,43 @@ jobs:
       - name: Tests
         working-directory: src-tauri
         run: cargo test --workspace --all-features --locked
+
+  # The experimental app drawn by Blitz (src-blitz), on pre-release crates: its failure shows, but the
+  # run still passes. Nothing is built for release.
+  blitz:
+    name: Blitz app (experimental)
+    # As the Rust job.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # No web view: sound and fonts only. Wayland and X11 are loaded when the app runs.
+      - name: Install system libraries
+        timeout-minutes: 10
+        run: .github/scripts/apt-install.sh libasound2-dev libfontconfig1-dev
+
+      - name: Install Rust (rust-toolchain.toml)
+        run: rustup toolchain install --no-self-update
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-blitz
+
+      - name: Formatting
+        working-directory: src-blitz
+        run: cargo fmt --check
+
+      - name: Clippy
+        working-directory: src-blitz
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Tests
+        working-directory: src-blitz
+        run: cargo test --locked
 
   front:
     name: Front end
