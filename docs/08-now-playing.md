@@ -248,5 +248,6 @@ A crate with **no I/O**, so a server daemon or WebAssembly can reuse it: the hos
   | 245 | 0 | `mdstrm.com` | Mediastream, Latin America, HLS |
   | 224 | 0 | `radioboss.fm` | RadioBOSS hosting |
   | 179 | 2 | `airtime.pro` | Airtime Pro, still running |
+  | 54 | 2 | `radiolize.com` | Radiolize, hosted AzuraCast (`s{N}.radiolize.com/radio/{port}/radio.mp3`), already covered by the AzuraCast adapter; counted on 2027-01-01 (99,503 stations) |
 * Detection from the station's homepage, push (SSE / WebSocket).
 * The element picker.
