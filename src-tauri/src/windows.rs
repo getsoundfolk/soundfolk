@@ -6,11 +6,19 @@
 //! Closing the window really closes it: its web view (WebKit, most of the app's memory) is freed
 //! while the app keeps playing from the notification area (`tray.rs`).
 
-use std::sync::Mutex;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Mutex,
+};
 
-use tauri::{Manager, PhysicalPosition, PhysicalSize, WebviewWindowBuilder, WindowEvent};
+use tauri::{
+    window::Color, Manager, PhysicalPosition, PhysicalSize, WebviewWindowBuilder, WindowEvent,
+};
 
-use crate::{mini, notifications, tray};
+use crate::{
+    db::{settings, Database},
+    mini, notifications, tray,
+};
 
 /// Label of the main window, as declared in `tauri.conf.json` (`create: false`: opened in `setup`).
 pub const MAIN_WINDOW: &str = "main";
@@ -18,6 +26,67 @@ pub const MAIN_WINDOW: &str = "main";
 /// Size and position of the main window when it was last closed, to open it again in the same place.
 #[derive(Default)]
 pub struct WindowGeometry(Mutex<Option<(PhysicalPosition<i32>, PhysicalSize<u32>)>>);
+
+/// Whether the theme last shown was the light one, as [`settings::LIGHT_THEME`] keeps it. Read from
+/// the database once at launch ([`read_theme`]), then followed here: the main thread, which opens
+/// the window, must not wait for the database.
+static LIGHT: AtomicBool = AtomicBool::new(false);
+
+/// The page's background in each theme: `--color-bg` in `app.css`.
+fn background(light: bool) -> Color {
+    if light {
+        Color(0xf6, 0xf8, 0xfa, 0xff)
+    } else {
+        Color(0x12, 0x12, 0x13, 0xff)
+    }
+}
+
+/// Sets the theme before the page's style sheet applies, which is before `theme.ts` runs: the
+/// light theme would open on the dark one, the default. WebView2 runs it before `<html>` exists.
+fn theme_script(light: bool) -> String {
+    let theme = if light { "light" } else { "dark" };
+    format!(
+        "(() => {{
+           const set = () => {{
+             const html = document.documentElement;
+             if (html) html.dataset.theme = '{theme}';
+             return !!html;
+           }};
+           if (!set())
+             new MutationObserver((_, seen) => set() && seen.disconnect())
+               .observe(document, {{ childList: true }});
+         }})()"
+    )
+}
+
+/// Reads which theme was shown last, at launch.
+pub fn read_theme(app: &tauri::AppHandle) {
+    let light = app
+        .state::<Database>()
+        .flag(settings::LIGHT_THEME)
+        .unwrap_or_else(|e| {
+            tracing::warn!("last theme not read: {e}");
+            settings::LIGHT_THEME.default
+        });
+    LIGHT.store(light, Ordering::Relaxed);
+}
+
+/// Keeps the theme the front end shows, for the next window to open in its color. Saved from a
+/// blocking thread, and only when it changes.
+#[tauri::command]
+pub fn remember_theme(app: tauri::AppHandle, light: bool) {
+    if LIGHT.swap(light, Ordering::Relaxed) == light {
+        return;
+    }
+    crate::state::spawn_blocking(move || {
+        if let Err(e) = app
+            .state::<Database>()
+            .set_flag(settings::LIGHT_THEME, light)
+        {
+            tracing::warn!("last theme not saved: {e}");
+        }
+    });
+}
 
 /// Whether the main window is open, visible and not minimized.
 pub fn main_window_shown(app: &tauri::AppHandle) -> bool {
@@ -101,7 +170,8 @@ pub fn show_main_window(app: &tauri::AppHandle) {
     }
 }
 
-/// Creates the main window as `tauri.conf.json` declares it, where it was when it was closed.
+/// Creates the main window as `tauri.conf.json` declares it, where it was when it was closed and in
+/// the theme last shown: without its color, it flashes until the page is drawn.
 pub fn open_main_window(app: &tauri::AppHandle) -> tauri::Result<tauri::WebviewWindow> {
     let windows = &app.config().app.windows;
     let config = windows
@@ -109,7 +179,11 @@ pub fn open_main_window(app: &tauri::AppHandle) -> tauri::Result<tauri::WebviewW
         .find(|w| w.label == MAIN_WINDOW)
         .cloned()
         .ok_or(tauri::Error::WindowNotFound)?;
-    let window = WebviewWindowBuilder::from_config(app, &config)?.build()?;
+    let light = LIGHT.load(Ordering::Relaxed);
+    let window = WebviewWindowBuilder::from_config(app, &config)?
+        .background_color(background(light))
+        .initialization_script(theme_script(light))
+        .build()?;
     let geometry = *app
         .state::<WindowGeometry>()
         .0
@@ -207,6 +281,26 @@ pub(crate) unsafe fn software_rendering() {
         unsafe { std::env::remove_var(WEBKIT_VAR) };
         if policy != HardwareAccelerationPolicy::Never {
             tracing::warn!("web views left to GPU rendering: WebKit kept the policy {policy:?}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The window opens on the color the page then paints: two different ones would flash.
+    #[test]
+    fn backgrounds_are_those_of_app_css() {
+        let css = include_str!("../../src/app.css");
+        let (dark, light) = css.split_once(":root[data-theme='light'] {").unwrap();
+        for (theme, is_light) in [(dark, false), (light, true)] {
+            let color = background(is_light);
+            let expected = format!(
+                "--color-bg: #{:02x}{:02x}{:02x};",
+                color.0, color.1, color.2
+            );
+            assert!(theme.contains(&expected), "{expected} not in app.css");
         }
     }
 }

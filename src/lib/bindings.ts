@@ -202,6 +202,11 @@ export const commands = {
 	 * has a window to show a failure in.
 	 */
 	switchFavorite: (forward: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("switch_favorite", { forward }, options),
+	/**
+	 * Keeps the theme the front end shows, for the next window to open in its color. Saved from a
+	 * blocking thread, and only when it changes.
+	 */
+	rememberTheme: (light: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("remember_theme", { light }, options),
 	getUpdateCheck: (options?: InvokeOptions) => __TAURI_INVOKE<UpdateCheck>("get_update_check", undefined, options),
 	/** Switched on, it checks at once if the last check is a day old. */
 	setUpdateCheck: (enabled: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("set_update_check", { enabled }, options),

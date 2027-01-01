@@ -15,6 +15,9 @@ The direction is a quiet tuner: neutral surfaces, one warm dial light, nothing t
   `light` or `dark` before the first render; for *System* it reads `prefers-color-scheme` and follows its changes.
 * Dark is the default in `:root`; the light values live once, under `:root[data-theme='light']`. The CSS has no
   `prefers-color-scheme` query of its own.
+* The main window opens in the theme last shown, which the backend keeps (`src-tauri/src/windows.rs`): its
+  background and `data-theme` are set before the page loads, so nothing flashes. Changing `--color-bg` means
+  changing its copy there; a test compares them.
 * Every color is a `--color-*` token defined for both themes. A new token is added to both blocks.
 
 ## 2. Color

@@ -167,6 +167,7 @@ fn start_player(
 /// The tray icon, and the window used last unless the app was launched at login. Without an icon,
 /// the main window: the mini player has no title bar to quit from.
 fn open_windows(app: &tauri::App) -> tauri::Result<()> {
+    windows::read_theme(app.handle());
     // Launched at login: no window, so no web view, until the icon is clicked. If the icon turns
     // out to show nowhere, the window opens after all (`tray::set_unavailable`).
     let hidden = std::env::args().skip(1).any(|arg| arg == HIDDEN_ARG);

@@ -3,7 +3,10 @@
 // "dark", which app.css reads; "system" resolves it from the desktop's `prefers-color-scheme` and
 // follows its changes. Resolving here keeps a single set of light values in app.css. Kept in the
 // webview's local storage: it only concerns this window, and it is applied before the first
-// render, with no round trip to the backend.
+// render, with no round trip to the backend. The backend is only told which theme is shown, to open
+// the next window in its color (src-tauri/src/windows.rs).
+
+import { api } from './api';
 
 export type Theme = 'system' | 'light' | 'dark';
 
@@ -32,7 +35,10 @@ export function savedTheme(): Theme {
 
 export function applyTheme(theme: Theme) {
   current = theme;
-  document.documentElement.dataset.theme = resolve(theme);
+  const shown = resolve(theme);
+  document.documentElement.dataset.theme = shown;
+  // Not told, the next window only opens in the wrong color for an instant.
+  api.rememberTheme(shown === 'light').catch((e) => console.warn('theme not remembered', e));
 }
 
 export function setTheme(theme: Theme) {

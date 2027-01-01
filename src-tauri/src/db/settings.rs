@@ -100,6 +100,15 @@ pub const MINI_LAST: Flag = Flag {
     default: false,
 };
 
+// ── appearance ───────────────────────────────────────────────────────────────
+
+/// Whether the theme last shown was the light one, whatever set it (the user or the desktop). The
+/// choice itself (System, Light, Dark) is the front end's: this only colors a window that opens.
+pub const LIGHT_THEME: Flag = Flag {
+    key: "light_theme",
+    default: false,
+};
+
 // ── updates ──────────────────────────────────────────────────────────────────
 
 /// Whether to check for a new version (Settings › Privacy).
@@ -225,6 +234,7 @@ mod tests {
             MINI_COMPACT.key,
             MINI_POSITION.0,
             MINI_LAST.key,
+            LIGHT_THEME.key,
             UPDATE_CHECK.key,
             UPDATE_SKIPPED.0,
             TITLE_PARSER_VERSION.0,

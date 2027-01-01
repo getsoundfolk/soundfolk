@@ -95,6 +95,7 @@ macro_rules! commands {
             mini::close_mini_player,
             mini::set_mini_compact,
             mini::switch_favorite,
+            windows::remember_theme,
             $($extra)*
         ]
     };
