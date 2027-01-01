@@ -24,13 +24,14 @@ use serde::{Deserialize, Serialize};
 use crate::tracker::Policy;
 use crate::SignedDuration;
 
-/// The recipe format version this crate reads. Recipes declaring a newer one are skipped.
-pub const SCHEMA_VERSION: u32 = 1;
+/// The newest recipe format version this crate reads (older ones are read too). Recipes declaring
+/// a newer one are skipped. 2 adds `separator`.
+pub const SCHEMA_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Recipe {
-    /// Recipe format version (currently 1).
+    /// Recipe format version: 1, or 2 for a recipe using `separator` (older apps skip it).
     pub schema: u32,
     /// Station name, for people reading the recipe.
     pub name: String,
@@ -121,6 +122,10 @@ pub struct Fields {
     /// `Artist - Title` in one value, when the page does not split them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    /// What stands between artist and title in `text`, spaces included (`" • "`), when it is not
+    /// a dash. A `text` without it is not a track (a show, a slogan). Needs `schema = 2`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub separator: Option<String>,
     /// Start time: Unix timestamp, ISO 8601, or the station's local `HH:MM:SS`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub start: Option<String>,
@@ -245,6 +250,7 @@ impl Recipe {
                     ("artist", &f.artist),
                     ("title", &f.title),
                     ("text", &f.text),
+                    ("separator", &f.separator),
                     ("start", &f.start),
                     ("duration", &f.duration),
                     ("cover", &f.cover),
@@ -266,6 +272,17 @@ impl Recipe {
                 }
                 if f.title.is_none() && f.text.is_none() {
                     problems.push("`extract` needs `title` or `text`".into());
+                }
+                if f.separator.is_some() {
+                    if self.schema < 2 {
+                        problems.push("`separator` needs `schema = 2`".into());
+                    }
+                    if f.text.is_none() || f.artist.is_some() || f.title.is_some() {
+                        problems.push(
+                            "`separator` splits `text`: give `text`, without `artist` or `title`"
+                                .into(),
+                        );
+                    }
                 }
             }
             Extract::Text(p) => {
@@ -454,6 +471,40 @@ mod tests {
             panic!()
         };
         assert!(e.contains("colour"), "{e}");
+    }
+
+    #[test]
+    fn separator_needs_schema_2_and_text_alone() {
+        let recipe = |schema: u32, fields: &str| {
+            Recipe::from_toml(&format!(
+                r#"schema = {schema}
+name = "Mouv'"
+match = {{ streams = ["example.org/live"] }}
+fetch = {{ url = "https://example.org/live" }}
+[extract]
+type = "json"
+{fields}
+"#
+            ))
+        };
+        let invalid = |schema: u32, fields: &str| match recipe(schema, fields) {
+            Err(LoadError::Invalid(e)) => e,
+            other => panic!("{fields}: {other:?}"),
+        };
+        assert!(recipe(2, "text = \"line\"\nseparator = \" • \"").is_ok());
+        assert!(recipe(2, "title = \"title\"").is_ok());
+        let e = invalid(1, "text = \"line\"\nseparator = \" • \"");
+        assert!(e.contains("schema = 2"), "{e}");
+        let e = invalid(2, "text = \"line\"\nseparator = \" \"");
+        assert!(e.contains("empty") && e.contains("separator"), "{e}");
+        for fields in [
+            "title = \"title\"\nseparator = \" • \"",
+            "text = \"line\"\ntitle = \"title\"\nseparator = \" • \"",
+            "text = \"line\"\nartist = \"artist\"\nseparator = \" • \"",
+        ] {
+            let e = invalid(2, fields);
+            assert!(e.contains("splits `text`"), "{e}");
+        }
     }
 
     #[test]

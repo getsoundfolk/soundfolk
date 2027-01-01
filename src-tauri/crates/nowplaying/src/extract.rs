@@ -18,11 +18,22 @@ use jiff::SignedDuration;
 /// Reads the page with the recipe, and drops the titles the recipe ignores.
 pub fn read(recipe: &Recipe, page: &str) -> Result<Snapshot, ExtractError> {
     let mut snapshot = extract(&recipe.extract, page)?;
+    let separator = match &recipe.extract {
+        Extract::Html(fields) | Extract::Json(fields) => fields.separator.as_deref(),
+        Extract::Text(_) => None,
+    };
+    if let Some(separator) = separator {
+        for track in snapshot.current.iter_mut().chain(&mut snapshot.next) {
+            split(track, separator);
+        }
+    }
     let ignored = |t: &RawTrack| {
-        t.title.as_deref().is_some_and(|title| {
-            let shown = crate::artist_title(t.artist.as_deref(), title);
-            recipe.ignores(&shown) || recipe.ignores(title)
-        })
+        // No artist after the split: a show or a slogan, not a track.
+        (separator.is_some() && t.artist.is_none())
+            || t.title.as_deref().is_some_and(|title| {
+                let shown = crate::artist_title(t.artist.as_deref(), title);
+                recipe.ignores(&shown) || recipe.ignores(title)
+            })
     };
     if snapshot.current.as_ref().is_some_and(ignored) {
         snapshot.current = None;
@@ -36,6 +47,20 @@ pub fn read(recipe: &Recipe, page: &str) -> Result<Snapshot, ExtractError> {
     }
     snapshot.next.retain(|t| !ignored(t));
     Ok(snapshot)
+}
+
+/// Splits a whole text, read as the title, at the first separator; left as it is without one, or
+/// when a side is empty.
+fn split(track: &mut RawTrack, separator: &str) {
+    let parts = track
+        .title
+        .as_deref()
+        .and_then(|text| text.split_once(separator))
+        .and_then(|(artist, title)| Some((clean_text(artist)?, clean_text(title)?)));
+    if let Some((artist, title)) = parts {
+        track.artist = Some(artist);
+        track.title = Some(title);
+    }
 }
 
 /// The time from one start to the next, when both are of the same kind.
@@ -452,6 +477,90 @@ mod tests {
             .unwrap();
         assert_eq!(
             (current.artist.as_deref(), current.title.as_deref()),
+            (Some("Air"), Some("Sexy Boy"))
+        );
+    }
+
+    fn names(track: &RawTrack) -> (Option<&str>, Option<&str>) {
+        (track.artist.as_deref(), track.title.as_deref())
+    }
+
+    #[test]
+    fn separator_splits_text_and_drops_what_has_none() {
+        let recipe = crate::recipe::Recipe::from_toml(
+            r#"schema = 2
+name = "Mouv'"
+match = { streams = ["example.org/live"] }
+fetch = { url = "https://example.org/live" }
+ignore = ["^Mouv' - "]
+[extract]
+type = "json"
+item = "now"
+text = "line"
+separator = " • "
+start = "start"
+next = "next"
+"#,
+        )
+        .unwrap();
+        let page = |now: &str, next: &str| {
+            format!(
+                r#"{{"now": {{"line": "{now}", "start": 1798803016}},
+                "next": [{{"line": "{next}", "start": 1798803286}}]}}"#
+            )
+        };
+
+        // The first separator splits; quotes and dashes stay as they are.
+        let snapshot = read(
+            &recipe,
+            &page(r#"A - B • Say \"hi\" • live"#, "JHENE AIKO • So good"),
+        )
+        .unwrap();
+        let current = snapshot.current.unwrap();
+        assert_eq!(names(&current), (Some("A - B"), Some("Say \"hi\" • live")));
+        assert_eq!(current.duration, None);
+        assert_eq!(
+            names(&snapshot.next[0]),
+            (Some("JHENE AIKO"), Some("So good"))
+        );
+
+        // Without it, or with nothing on one side: a show, not a track.
+        for line in ["Ici on parle d'ici", "Ici • ", " • Ici", ""] {
+            let snapshot = read(&recipe, &page(line, "A • B")).unwrap();
+            assert_eq!(snapshot.current, None, "{line:?}");
+            assert_eq!(snapshot.next.len(), 1);
+        }
+
+        // A show coming up still says when the current track ends.
+        let snapshot = read(&recipe, &page("A • B", "Ici on parle d'ici")).unwrap();
+        assert!(snapshot.next.is_empty());
+        assert_eq!(
+            snapshot.current.unwrap().duration,
+            Some(SignedDuration::from_secs(270))
+        );
+
+        // `ignore` sees the track once split.
+        let snapshot = read(&recipe, &page("Mouv' • La Playlist", "A • B")).unwrap();
+        assert_eq!(snapshot.current, None);
+    }
+
+    #[test]
+    fn separator_splits_html_text() {
+        let recipe = crate::recipe::Recipe::from_toml(
+            r#"schema = 2
+name = "X"
+match = { streams = ["example.org/live"] }
+fetch = { url = "https://example.org/live" }
+[extract]
+type = "html"
+text = ".now"
+separator = " / "
+"#,
+        )
+        .unwrap();
+        let snapshot = read(&recipe, "<p class=now>Air\n / <b>Sexy Boy</b></p>").unwrap();
+        assert_eq!(
+            names(&snapshot.current.unwrap()),
             (Some("Air"), Some("Sexy Boy"))
         );
     }

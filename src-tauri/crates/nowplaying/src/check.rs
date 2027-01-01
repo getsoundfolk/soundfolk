@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Checking recipes against saved pages, and building the published list.
 
-use crate::recipe::{Recipe, Test, SCHEMA_VERSION};
+use crate::recipe::{Recipe, Test};
 use crate::tracker::{OnAir, Policy, Tracker};
 use crate::{extract, Snapshot, Timestamp};
 
@@ -91,7 +91,8 @@ pub fn compile(recipes: &[(String, Recipe)]) -> serde_json::Value {
             value
         })
         .collect::<Vec<_>>();
-    serde_json::json!({ "schema": SCHEMA_VERSION, "recipes": recipes })
+    // The format of the list, not of the recipes: each keeps its own `schema`.
+    serde_json::json!({ "schema": 1, "recipes": recipes })
 }
 
 /// Reads a published list as `(id, recipe)`. Recipes this version cannot read (newer schema,
@@ -130,13 +131,16 @@ pub fn is_valid_id(id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::recipe::SCHEMA_VERSION;
 
     const FREQUENCE7: &str = include_str!("../../../recipes/stations/frequence7.toml");
 
     #[test]
     fn published_lists_carry_ids_and_no_tests() {
         let recipe = Recipe::from_toml(FREQUENCE7).unwrap();
-        let json = compile(&[("frequence7".into(), recipe.clone())]).to_string();
+        let list = compile(&[("frequence7".into(), recipe.clone())]);
+        assert_eq!(list["schema"], 1, "the list format, not the recipes'");
+        let json = list.to_string();
         assert!(!json.contains("fixtures"), "{json}");
         let loaded = load_compiled(&json).unwrap();
         assert_eq!(loaded, vec![("frequence7".to_owned(), recipe.published())]);
@@ -150,7 +154,7 @@ mod tests {
             ("newer".into(), recipe.clone()),
         ]);
         let entries = list["recipes"].as_array_mut().unwrap();
-        entries[1]["schema"] = 2.into();
+        entries[1]["schema"] = (SCHEMA_VERSION + 1).into();
         entries.push(serde_json::json!({ "id": "unknown-field", "schema": 1, "future": true }));
         let mut no_id = entries[0].clone();
         no_id.as_object_mut().unwrap().remove("id");

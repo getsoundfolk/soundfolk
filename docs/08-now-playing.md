@@ -81,7 +81,9 @@ next_title = "Nino"
 * `match.streams` are written without the scheme, compared case-insensitively; a trailing `*` matches a prefix.
 * Fixtures keep only the useful fragment of the page (third-party content, excluded from the recipes licence).
 * A recipe declaring a newer `schema` than the app reads is skipped, not an error.
-
+* `separator` (html and json) splits a `text` that is not written with a dash: `text = "line"`, `separator = " • "`
+  for `"Artist • Title"`. It splits at the first one, in the `next` tracks too. A text without it is not a track (a
+  show, a slogan). It needs `schema = 2`; other recipes stay at `schema = 1`, which older apps read.
 * A recipe's **id** is its file name without `.toml`. Layers, highest first: local, shared, bundled. A recipe
   replaces the ones with the same id below it, whatever their `match` says; otherwise the first layer whose recipe
   matches wins. A local file that does not load is reported, and the recipe below it stays in use.
