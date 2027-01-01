@@ -176,6 +176,11 @@ A crate with **no I/O**, so a server daemon or WebAssembly can reuse it: the hos
   * on streams that also send ICY titles, compare their changes with the page's times;
   * otherwise, an optional `delay` field in the recipe, measured by the contributor.
   The time zone does not help here.
+* **TODO, unsplit status page titles.** Shoutcast always gives one string (`Artist - Title`), and so does Icecast when
+  the source fills in `title` only. `Reporter::web_title` still sets `NowPlaying.track`, with no artist and the whole
+  string as title, and `NowPlaying::parsed` takes a `track` as already split. So `tracks::parse` never runs: the
+  history stores no artist (as `title_source = 'source'`, never re-parsed), and `covers::online_query`, which needs
+  an artist, looks up no cover. Found by reading the code; no station checked. The same string in ICY is split.
 * **TODO, other platform adapters.** Probed by hand on 2026-11-05 against real streams; station counts are from
   Radio-Browser (62,596 stations, `hidebroken`), French ones in brackets. All read without a key. In order of value:
   1. **RadioKing**, 382 (162): `listen.radioking.com/radio/{radio id}/stream/{stream id}`, or
@@ -192,6 +197,11 @@ A crate with **no I/O**, so a server daemon or WebAssembly can reuse it: the hos
      with the same text (`' - title'` in ICY when the API has no artist). So the adapter brings no new titles and
      almost no better split: only the track's start and end (a progress bar), the album when filled in, the cover
      and `is_live`. That is worth less than its rank here suggests.
+     Timing, measured on 3 stations over 8 minutes (8 track changes, 2026-11-05): `duration` is `end_at` minus
+     `started_at` within a second, and the next track starts at `end_at` unless a jingle the API does not list comes
+     between (2 and 11 s seen). On two stations the ICY title changes 1 s after `started_at`; on the third, which
+     played a 30 s ad on connect, 29 s after, every time. The API shows a new track 1 to 13 s after its start. So a
+     progress bar can trust `duration`, but must start when the ICY title changes, not at `started_at`.
   2. **Triton / StreamTheWorld**, 2,814 (0): mount from `playerservices.streamtheworld.com/api/livestream-redirect/
      {MOUNT}.mp3` (drop the extension) or `{n}.live.streamtheworld.com:{port}/{MOUNT}`.
      `http://np.tritondigital.com/public/nowplaying?mountName={MOUNT}&numberToFetch=1&eventType=track`, **http

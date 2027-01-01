@@ -101,7 +101,7 @@ station it matches shows the reason on its sheet: "Stream served by an ad platfo
 * An ad is a state of the track on air, next to "title" and "no title": the frontend gets `ad: { ends_at:
   Option<time> }` instead of a track.
 * It shows "Ad". With a length, it adds a countdown that starts when the marker is **heard**, not when the server
-  says the ad began (after the preroll above, that listener heard each title change 21 to 29 s after the start the RadioKing API
+  says the ad began (after the preroll above, that listener heard each title change 29 s after the start the RadioKing API
   gave for it).
 * No countdown below zero. If the length runs out and no title follows, it shows "Ad" with no time until the next
   title.
