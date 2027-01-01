@@ -89,7 +89,8 @@ sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev
   librsvg2-dev libasound2-dev build-essential pkg-config
 ```
 
-Plus Rust (stable ≥ 1.95) and Node 22.13 or later (22, 24 or 26+: what Vite, Vitest and ESLint
+Plus Rust, through [rustup](https://rustup.rs) (it installs the version of `rust-toolchain.toml` by
+itself; without rustup, 1.95 or later), and Node 22.13 or later (22, 24 or 26+: what Vite, Vitest and ESLint
 require; `engines` in `package.json`). On Windows and macOS, see Tauri's
 [prerequisites](https://v2.tauri.app/start/prerequisites/). `libasound2-dev` is required by `cpal` (ALSA; under
 PipeWire/PulseAudio, the `pipewire-alsa` / `pulseaudio-alsa` compatibility layer is enough).

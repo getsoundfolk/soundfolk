@@ -37,6 +37,7 @@ jobs:
   cargo-deny:
     name: Rust (cargo-deny)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       # Pinned to commit SHAs rather than mutable tags.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -51,6 +52,7 @@ jobs:
   npm-audit:
     name: npm (audit)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -66,6 +68,7 @@ jobs:
     name: Added dependencies
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     env:
       # Above this many new crates or npm packages in one pull request, the job fails.
       MAX_NEW: 15

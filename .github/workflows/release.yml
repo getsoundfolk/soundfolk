@@ -46,6 +46,7 @@ jobs:
   version:
     name: Decide the version
     runs-on: ubuntu-latest
+    timeout-minutes: 75 # a tag waits up to an hour for its CI run
     permissions:
       contents: read
       actions: read # read the CI runs of the tagged commit
@@ -128,6 +129,7 @@ jobs:
     # The AppImage carries its libraries but not glibc: built here, it runs on any
     # distribution with glibc 2.35 or later.
     runs-on: ubuntu-22.04
+    timeout-minutes: 60
     permissions:
       contents: read
       id-token: write # sign the provenance attestation
@@ -153,9 +155,8 @@ jobs:
           # (cache poisoning), and what ships must come from the lockfiles alone.
           package-manager-cache: false
 
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
-        with:
-          toolchain: stable
+      - name: Install Rust (rust-toolchain.toml)
+        run: rustup toolchain install --no-self-update
 
       # The AppImage bundler downloads its tools from github.com/<repo>/releases/download/, with
       # no checksum and no fallback (that address gave 502, 503 and 504 for hours on 2026-11-08),
@@ -223,6 +224,7 @@ jobs:
     if: needs.version.outputs.skip != 'true'
     # x64 only: Windows 11 has no 32-bit edition, and Windows on ARM runs x64 programs.
     runs-on: windows-2025
+    timeout-minutes: 60
     permissions:
       contents: read
       id-token: write # sign the provenance attestation
@@ -241,9 +243,8 @@ jobs:
           node-version: 26
           package-manager-cache: false # see the Linux job
 
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
-        with:
-          toolchain: stable
+      - name: Install Rust (rust-toolchain.toml)
+        run: rustup toolchain install --no-self-update
 
       - name: Build
         env:
@@ -273,6 +274,7 @@ jobs:
     if: needs.version.outputs.skip != 'true'
     # Apple Silicon runner; the x86_64 half of the universal app is cross-compiled.
     runs-on: macos-26
+    timeout-minutes: 60
     permissions:
       contents: read
       id-token: write # sign the provenance attestation
@@ -288,10 +290,10 @@ jobs:
           node-version: 26
           package-manager-cache: false # see the Linux job
 
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
-        with:
-          toolchain: stable
-          targets: aarch64-apple-darwin, x86_64-apple-darwin
+      - name: Install Rust (rust-toolchain.toml)
+        run: |
+          rustup toolchain install --no-self-update
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
 
       - name: Build
         env:
@@ -388,6 +390,7 @@ jobs:
     # A fixed image, as for the APT repository: the tools that sign what every app checks change
     # only when this line does.
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     # Holds the updater's signing key (docs/19-in-app-updates.md §4): protected, so that only this
     # workflow on a `v*` tag can read it. The builds never see it.
     environment: updater
@@ -471,6 +474,7 @@ jobs:
       ${{ !cancelled() && needs.linux.result == 'success' && needs.windows.result == 'success'
       && needs.macos.result == 'success' && needs.updater.result != 'failure' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 60 # retry.sh may wait 6 minutes at each of its steps
     permissions:
       contents: write # create the release and upload the packages
       discussions: write # announce a tagged release in Discussions
@@ -579,6 +583,7 @@ jobs:
     # A fixed image, not ubuntu-latest: the tools that sign what every client checks change only
     # when this line does.
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     # Holds the signing key and the key that pushes to getsoundfolk/apt (docs/17-apt-repository.md):
     # protected, so that only this workflow on a `v*` tag can read them.
     environment: apt
@@ -667,6 +672,7 @@ jobs:
     # Tagged releases only, like the APT repository: winget offers stable versions.
     if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     # Holds WINGET_TOKEN, the token that opens the pull request (docs/18-winget.md §3): protected, so
     # that only this workflow on a `v*` tag can read it.
     environment: winget
@@ -740,6 +746,7 @@ jobs:
     # Tagged releases only: the site's download offers the latest release, never a nightly.
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     # Holds SITE_TOKEN, the token that starts the site's Pages workflow (docs/16-sharing.md §5.3):
     # protected, so that only this workflow on a `v*` tag can read it.
     environment: site

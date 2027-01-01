@@ -24,6 +24,11 @@
       "schedule": ["before 7am on the first day of the month"]
     },
     {
+      "description": "Rust itself (rust-toolchain.toml) in its own PR: a new Clippy lint that fails it must not hold the other updates",
+      "matchManagers": ["rust-toolchain"],
+      "groupName": "Rust toolchain"
+    },
+    {
       "description": "Held back: nowplaying uses ego-tree's NodeId on scraper's trees, so both must use the same ego-tree (0.11 for scraper 0.29). Lift when scraper moves.",
       "matchPackageNames": ["ego-tree"],
       "allowedVersions": "<0.12"
