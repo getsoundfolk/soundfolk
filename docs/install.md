@@ -40,7 +40,15 @@ later**. It needs FUSE 2 (`libfuse2`, or `libfuse2t64` on Ubuntu 24.04); without
 
 ## Windows (installer)
 
-Run `Soundfolk_*_x64-setup.exe`. It installs for the current user, without administrator rights, on
+With [winget](18-winget.md), built into Windows 10 and 11:
+
+```powershell
+winget install Soundfolk.Soundfolk
+```
+
+SmartScreen does not ask this way. A new version reaches winget hours to a few days after its release.
+
+Or run `Soundfolk_*_x64-setup.exe`. It installs for the current user, without administrator rights, on
 **Windows 10 or later**; it downloads Microsoft WebView2 if Windows lacks it. The installer is not
 code-signed yet, so SmartScreen warns before running it: click **More info**, then **Run anyway**.
 

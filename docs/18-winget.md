@@ -4,8 +4,8 @@ How Soundfolk installs and updates in one command on Windows: a package in winge
 (`microsoft/winget-pkgs`), which `winget` (App Installer, built into Windows 10 and 11) reads. Windows part of
 16 §7.3, as the APT repository (17) is for Debian and Ubuntu.
 
-**Status: the release job is ready; the package is not in the catalogue yet.** The first version is submitted by
-hand (§3); until then, and without the token, the job says so and stops.
+**Status: in the catalogue since 0.3.2** (submitted by hand, §3, merged on 2026-12-31). The release job submits the
+next versions; without the token, it says so and stops.
 
 ## 1. What the listener sees
 * **Install:** `winget install Soundfolk.Soundfolk`. winget downloads the installer of the GitHub Release, checks
@@ -61,8 +61,8 @@ PrivacyUrl: https://github.com/getsoundfolk/soundfolk#privacy
 Then follow the pull request until it is merged: the bots comment when a check fails. From the next tag on, the job
 takes over.
 
-**After the first merge:** add `winget install Soundfolk.Soundfolk` to the Windows section of [install.md](install.md), and the
-line to the share page's Get Soundfolk (16 §5.3).
+The command is in the Windows section of [install.md](install.md), and in the site's download page and Get
+Soundfolk (16 §5.3).
 
 ## 4. Still open
 * **Publisher "github" in Apps & Features.** `tauri.conf.json` sets no `bundle.publisher`, so the NSIS installer
@@ -70,5 +70,6 @@ line to the share page's Get Soundfolk (16 §5.3).
   (`Soundfolk`), not by publisher, so it works. Setting `publisher` would fix the label, but the installer also
   keeps the install folder under `HKCU\Software\<publisher>\Soundfolk`: test an upgrade from 0.2.3 on Windows
   before changing it.
-* **The app's own update notice** (Settings › About) still sends Windows users to the release page. It could say
-  `winget upgrade Soundfolk.Soundfolk` instead, but the app cannot tell how it was installed.
+* **The app's own update notice** (Settings › About) offers Windows users **Install and restart** (19), also for a
+  copy installed with winget. It could say `winget upgrade Soundfolk.Soundfolk` instead, but the app cannot tell how
+  it was installed.

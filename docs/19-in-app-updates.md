@@ -4,8 +4,8 @@ How a copy of Soundfolk installed from the macOS disk image, the Windows install
 version itself, in one click: Tauri's updater (`tauri-plugin-updater`), fed by the `latest.json` the update check
 already reads (05 §4). The `.deb` keeps its APT repository (17); Flatpak and Snap keep their stores.
 
-**Status: built, waiting for the updater key (§4).** Until the key is set up, releases list no package and the
-notice links to the release page, as before.
+**Status: in service since 0.3.0**, the first release with the updater key (§4) and signed packages. Copies up to
+0.2.3 do not have the updater: their listeners install a newer version once by hand, from the release page.
 
 ## 1. What the listener sees
 * **The same notice**, in Settings › About: the new version, **What's new** and **Skip**, plus **Install and

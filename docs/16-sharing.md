@@ -194,9 +194,10 @@ app exists, it is the only thing the page can give.
 * **Open in Soundfolk** (`soundfolk://…`), **Copy link** (for the search, §3.1) and **Get Soundfolk**.
 * **Get Soundfolk** depends on the visitor's system (the latest release is written by the build in
   `/release.json`: the page asks nothing of GitHub's API): on Linux, the install command or package for their
-  distribution once there is more than the `.deb` (§7.3), else the `.deb` of the latest Release; on other systems,
-  "Soundfolk runs on Linux for now", the Releases page, and listening in the page. Every download is a GitHub
-  Release asset, which has a build provenance attestation.
+  distribution once there is more than the `.deb` (§7.3), else the `.deb` of the latest Release; on Windows, the
+  installer and the winget command (18); on macOS, the disk image; on phones and other systems, "Soundfolk runs on
+  Linux, Windows and macOS", the download page, and listening in the page. Every download is a GitHub Release
+  asset, which has a build provenance attestation.
 * **A new release rebuilds the site.** The `site` job of `release.yml`, on a `v*` tag once the release is
   published, starts the `Pages` workflow of `getsoundfolk.github.io`. Without it the download would wait for the
   site's daily build. The job needs `SITE_TOKEN`, made by hand by a maintainer: a fine-grained token, owner
