@@ -66,8 +66,14 @@ else
   sleep $((wait * 60))
 fi
 
-# Checked after the wait: a newer run may have started meanwhile.
-read -r workflow branch < <(gh api "repos/$repo/actions/runs/$run_id" --jq '"\(.workflow_id) \(.head_branch)"')
+# Checked after the wait: someone may have re-run it by hand, or a newer run may have started meanwhile.
+read -r workflow branch current < <(gh api "repos/$repo/actions/runs/$run_id" \
+  --jq '"\(.workflow_id) \(.head_branch) \(.run_attempt)"')
+# Not in a dry run: a past run may well have later attempts.
+if [ "$dry_run" != --dry-run ] && [ "$current" != "$attempt" ]; then
+  summary "Run $run_id, attempt $attempt: already re-run (attempt $current), nothing to do."
+  exit 0
+fi
 newest=$(gh api "repos/$repo/actions/workflows/$workflow/runs?branch=$branch&per_page=1" \
   --jq '.workflow_runs[0].id')
 if [ "$newest" != "$run_id" ]; then
