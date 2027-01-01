@@ -77,7 +77,7 @@
   pointer-events: none;
 }
 
-/* ── Full: what is on air over the art, the favorites and the transport on the right ─────── */
+/* ── Full: what is on air and the transport over the art, the favorites on the right ─────── */
 
 .left {
   position: relative;
@@ -147,8 +147,7 @@
   position: relative;
   flex: none;
   display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.25rem;
   width: 15rem;
   padding: 0.75rem 0.75rem 0.75rem 0.25rem;
 }
@@ -159,7 +158,7 @@
   display: flex;
   flex-direction: column;
   gap: 0.125rem;
-  min-height: 0;
+  min-width: 0;
   overflow-y: auto;
   /* No scrollbar: the fade says the list goes on, and the wheel scrolls it. None at all, so
      nothing ever shifts when a list grows long enough to scroll. */
@@ -236,20 +235,17 @@
   color: var(--color-text-subtle);
 }
 
-/* The list toggle sits on the transport row rather than in a header: at 180 px high, a row of
-   its own would cost the list a station and a half. */
 .transport {
-  position: relative;
   flex: none;
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 0.75rem;
+  gap: 0.5rem;
 }
 
+/* The list toggle sits beside the list rather than on a row of its own: at 180 px high, a row
+   would cost the list a station. */
 .tab {
-  position: absolute;
-  right: 0;
+  align-self: flex-end;
 }
 
 .tab[aria-pressed='true'] {
@@ -339,7 +335,7 @@
   color: var(--color-on-art-soft);
 }
 
-.artButton:hover {
+.artButton:hover:not(:disabled) {
   background: var(--color-on-art-wash);
   color: var(--color-on-art);
 }
@@ -355,6 +351,11 @@
 
 .control:disabled {
   color: var(--color-disabled);
+  cursor: not-allowed;
+}
+
+.artButton:disabled {
+  color: var(--color-on-art-faint);
   cursor: not-allowed;
 }
 

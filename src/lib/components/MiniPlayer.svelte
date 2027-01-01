@@ -252,6 +252,12 @@
           </p>
         {/if}
       </div>
+
+      <div class={styles.transport}>
+        <SkipButton forward={false} class={styles.artButton} />
+        {@render playButton()}
+        <SkipButton forward class={styles.artButton} />
+      </div>
     </section>
 
     <section class={styles.right} aria-label={tab === 'favorites' ? 'Favorites' : 'Recently heard'}>
@@ -285,21 +291,16 @@
         {/if}
       </div>
 
-      <div class={styles.transport}>
-        <SkipButton forward={false} class={styles.control} />
-        {@render playButton()}
-        <SkipButton forward class={styles.control} />
-        <button
-          class={`${styles.control} ${styles.tab}`}
-          type="button"
-          aria-pressed={tab === 'recent'}
-          aria-label="Recently heard"
-          title="Recently heard"
-          onclick={() => (tab = tab === 'recent' ? 'favorites' : 'recent')}
-        >
-          <Icon name="history" />
-        </button>
-      </div>
+      <button
+        class={`${styles.control} ${styles.tab}`}
+        type="button"
+        aria-pressed={tab === 'recent'}
+        aria-label="Recently heard"
+        title="Recently heard"
+        onclick={() => (tab = tab === 'recent' ? 'favorites' : 'recent')}
+      >
+        <Icon name="history" />
+      </button>
     </section>
   {/if}
 </div>
