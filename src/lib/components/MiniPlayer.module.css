@@ -25,6 +25,9 @@
   position: absolute;
   inset: 0 auto 0 0;
   display: grid;
+  /* The card's height, not the cover's: a square one is taller, and WebKit then drew it lower,
+     under a bare strip. */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   overflow: hidden;
   background: var(--color-surface-high);
