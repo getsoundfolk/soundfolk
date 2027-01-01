@@ -96,6 +96,11 @@ listening stats must be crossed with the sessions.
   `navigator.clipboard`: WebKitGTK only allows it right after a click in the page, so "Copy" from the native
   right-click menu (`main.ts`) and the recipe fixture copied after a page fetch (`commands.rs`) would be refused.
   Retest on X11 and Wayland. Low priority: build time and binary size only.
+- [ ] **Next release**: drop `ring`, the second TLS crypto library next to `aws-lc-rs` (reqwest's). Remove `rustls-tls`
+  from `tauri-plugin-updater`'s features in `Cargo.toml`: reqwest should already bring TLS through its own `rustls`
+  feature. Today the updater makes `ring` the default of the whole process when it checks for updates and none is
+  set, so the library in use can depend on whether a check has run. Test a real update (check, download, install)
+  before shipping.
 - [ ] Clock drift between the station's server and the sound card (desktop engine). Nothing compensates it: at a
   typical 20–100 ppm the connect burst (3–5 s) runs out after ~10–70 h of unbroken listening (a 1 s gap, then
   rebuffering), or the lag builds up until Icecast drops the client. Reconnects (sleep, network change) reset it.
