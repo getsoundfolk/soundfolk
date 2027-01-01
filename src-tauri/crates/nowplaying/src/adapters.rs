@@ -286,6 +286,7 @@ fn azuracast(stream: &str, document: &str) -> Result<Snapshot, ExtractError> {
         current: entry.get("now_playing").and_then(azuracast_track),
         next,
         show,
+        ..Snapshot::default()
     })
 }
 
@@ -324,6 +325,7 @@ fn azuracast_details(
             current: azuracast_track(t),
             next: Vec::new(), // what comes after it has already started on the server
             show: on_air.show.clone(),
+            ..Snapshot::default()
         }))
 }
 

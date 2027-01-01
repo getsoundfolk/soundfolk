@@ -223,6 +223,7 @@ fn html_excerpts(
                 &fields.text,
                 &fields.start,
                 &fields.duration,
+                &fields.end,
                 &fields.cover,
             ] {
                 if let Some(sel) = spec.as_deref().and_then(field_selector) {
@@ -313,6 +314,7 @@ fn json_excerpts(fields: &Fields, page: &str) -> Result<Vec<String>, String> {
                 &fields.text,
                 &fields.start,
                 &fields.duration,
+                &fields.end,
                 &fields.cover,
             ]
             .into_iter()
@@ -520,6 +522,32 @@ mod tests {
                 "upcoming": [{"artist":"C","title":"N1"}]
             }})
         );
+    }
+
+    #[test]
+    fn excerpts_keep_the_end() {
+        let fields = Fields {
+            title: Some("song.title".into()),
+            start: Some("song.from".into()),
+            end: Some("song.to".into()),
+            ..Fields::default()
+        };
+        let page = r#"{"song":{"title":"A","from":1,"to":2,"id":3},"other":4}"#;
+        let value: Value = serde_json::from_str(&json_excerpts(&fields, page).unwrap()[0]).unwrap();
+        assert_eq!(
+            value,
+            serde_json::json!({"song": {"title": "A", "from": 1, "to": 2}})
+        );
+
+        let fields = Fields {
+            title: Some(".title".into()),
+            end: Some(".to".into()),
+            ..Fields::default()
+        };
+        let page = "<p class=title>A</p><p class=to>10:03</p><p>gone</p>";
+        let at = AT.parse().unwrap();
+        let html = &html_excerpts(&fields, page, "u", at).unwrap()[0];
+        assert!(html.contains("10:03") && !html.contains("gone"), "{html}");
     }
 
     #[test]

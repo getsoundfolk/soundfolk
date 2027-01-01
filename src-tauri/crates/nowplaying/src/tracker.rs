@@ -176,6 +176,7 @@ impl Tracker {
         self.resolve_offset(
             &current_raw,
             snapshot.next.first(),
+            snapshot.current_at_most,
             fetched_at,
             server_date,
             seen_change_since,
@@ -234,12 +235,20 @@ impl Tracker {
         } else {
             self.planned = publish.clone();
         }
-        let wait = match boundary {
-            Some(boundary) if boundary > fetched_at => {
+        // Or, end unknown, the moment it will have changed at the latest.
+        let bound = snapshot
+            .current_at_most
+            .and_then(|d| current.started_at?.checked_add(d + latency).ok());
+        let wait = match boundary.or(bound) {
+            Some(change) if change > fetched_at => {
                 self.overrun_steps = 0;
-                self.idle_steps = 0;
-                (boundary.duration_since(fetched_at) + self.policy.confirm_delay)
-                    .min(self.policy.max_wait)
+                let confirm = change.duration_since(fetched_at) + self.policy.confirm_delay;
+                if boundary.is_some() {
+                    self.idle_steps = 0;
+                    confirm.min(self.policy.max_wait)
+                } else {
+                    self.idle_wait(changed).min(confirm)
+                }
             }
             Some(_) if !changed => {
                 // Should have changed already: the track runs over, or the page is late.
@@ -319,6 +328,7 @@ impl Tracker {
         &mut self,
         current: &RawTrack,
         next: Option<&RawTrack>,
+        at_most: Option<SignedDuration>,
         fetched_at: Timestamp,
         server_date: Option<Timestamp>,
         change_seen_since: Option<Timestamp>,
@@ -327,10 +337,10 @@ impl Tracker {
             return;
         };
         let tolerance = self.policy.tolerance;
-        // How long the track lasts, from the page.
+        // How long the track lasts, or can last, from the page.
         let length = match next.and_then(|n| n.start) {
             Some(Start::Local(next_start)) => Some(clock::forward_gap(start, next_start)),
-            _ => current.duration,
+            _ => current.duration.or(at_most),
         };
 
         if let Some(offset) = self.offset {
@@ -457,7 +467,7 @@ mod tests {
                 local("Nino", 22, 41, 27, Some(103)),
                 local("Abduction", 22, 43, 10, Some(106)),
             ],
-            show: None,
+            ..Snapshot::default()
         }
     }
 
@@ -535,7 +545,7 @@ mod tests {
         Snapshot {
             current: Some(track(current)),
             next: next.iter().copied().map(track).collect(),
-            show: None,
+            ..Snapshot::default()
         }
     }
 
@@ -582,6 +592,63 @@ mod tests {
         let (mut tracker, _) = started();
         let plan = tracker.on_snapshot(timed(A, &[B]), ts("2027-01-01T12:03:48Z"), None);
         assert_eq!(titles(&plan), ["A"]);
+    }
+
+    /// Waits between readings of a page that gives A, started at 12:00:00, then a jingle or a show
+    /// `at_most` seconds after that start. First read at 12:01:00.
+    fn waits_before_a_bound(at_most: i64, readings: usize) -> Vec<i64> {
+        let mut tracker = Tracker::new(policy(), None, None, 1);
+        let mut at = ts("2027-01-01T12:01:00Z");
+        (0..readings)
+            .map(|_| {
+                let snapshot = Snapshot {
+                    current_at_most: Some(secs(at_most)),
+                    ..timed(("A", "2027-01-01T12:00:00Z"), &[])
+                };
+                let plan = tracker.on_snapshot(snapshot, at, None);
+                let wait = plan.next_fetch.duration_since(at).as_secs();
+                at = plan.next_fetch;
+                wait
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_show_hours_away_does_not_stop_the_readings() {
+        assert_eq!(waits_before_a_bound(3 * 3600, 5), [30, 45, 60, 60, 60]);
+    }
+
+    #[test]
+    fn a_jingle_is_read_again_right_after_its_start() {
+        // It starts at 12:01:20, heard at 12:01:22: read at 12:01:27, then as a track running over.
+        assert_eq!(waits_before_a_bound(80, 5), [27, 15, 30, 60, 60]);
+    }
+
+    #[test]
+    fn a_bound_is_enough_to_learn_the_offset() {
+        let mut tracker = Tracker::new(policy(), None, None, 1);
+        let now = ts("2026-11-04T21:39:08Z");
+        let snapshot = Snapshot {
+            current: Some(local("A", 22, 36, 51, None)),
+            current_at_most: Some(secs(276)),
+            ..Snapshot::default()
+        };
+        tracker.on_snapshot(snapshot, now, Some(now));
+        assert_eq!(tracker.offset(), Some(3600));
+    }
+
+    #[test]
+    fn a_late_page_before_a_show_does_not_bring_back_the_previous_track() {
+        const A: (&str, &str) = ("A", "2027-01-01T12:00:00Z");
+        let mut tracker = Tracker::new(policy(), None, None, 1);
+        let b = ("B", "2027-01-01T12:03:00Z");
+        let plan = tracker.on_snapshot(timed(A, &[b]), ts("2027-01-01T12:01:00Z"), None);
+        let late = Snapshot {
+            current_at_most: Some(SignedDuration::from_hours(7)),
+            ..timed(A, &[])
+        };
+        let plan = tracker.on_snapshot(late, plan.next_fetch, None);
+        assert_eq!(titles(&plan), ["B"]);
     }
 
     #[test]
@@ -699,7 +766,7 @@ mod tests {
         let summer = Snapshot {
             current: Some(local("C", 22, 0, 0, Some(200))),
             next: vec![local("D", 22, 3, 20, None)],
-            show: None,
+            ..Snapshot::default()
         };
         tracker.on_snapshot(summer, ts("2027-04-04T20:01:00Z"), None);
         assert_eq!(tracker.offset(), Some(7200));
@@ -726,7 +793,7 @@ mod tests {
             Snapshot {
                 current: Some(current),
                 next: vec![plain("B")],
-                show: None,
+                ..Snapshot::default()
             },
             now,
             None,

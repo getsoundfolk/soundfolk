@@ -25,13 +25,13 @@ use crate::tracker::Policy;
 use crate::SignedDuration;
 
 /// The newest recipe format version this crate reads (older ones are read too). Recipes declaring
-/// a newer one are skipped. 2 adds `separator`.
+/// a newer one are skipped. 2 adds `separator` and `end`.
 pub const SCHEMA_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Recipe {
-    /// Recipe format version: 1, or 2 for a recipe using `separator` (older apps skip it).
+    /// Recipe format version: 1, or 2 for a recipe using `separator` or `end` (older apps skip it).
     pub schema: u32,
     /// Station name, for people reading the recipe.
     pub name: String,
@@ -132,6 +132,10 @@ pub struct Fields {
     /// Duration: seconds, `MM:SS` or ISO 8601.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duration: Option<String>,
+    /// End time, in the same formats as `start`, for a page that gives no duration. Needs `start`
+    /// and `schema = 2`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end: Option<String>,
     /// Cover art URL.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cover: Option<String>,
@@ -253,6 +257,7 @@ impl Recipe {
                     ("separator", &f.separator),
                     ("start", &f.start),
                     ("duration", &f.duration),
+                    ("end", &f.end),
                     ("cover", &f.cover),
                     ("show", &f.show),
                     ("next", &f.next),
@@ -281,6 +286,16 @@ impl Recipe {
                         problems.push(
                             "`separator` splits `text`: give `text`, without `artist` or `title`"
                                 .into(),
+                        );
+                    }
+                }
+                if f.end.is_some() {
+                    if self.schema < 2 {
+                        problems.push("`end` needs `schema = 2`".into());
+                    }
+                    if f.start.is_none() || f.duration.is_some() {
+                        problems.push(
+                            "`end` gives the duration: give `start`, without `duration`".into(),
                         );
                     }
                 }
@@ -505,6 +520,36 @@ type = "json"
             let e = invalid(2, fields);
             assert!(e.contains("splits `text`"), "{e}");
         }
+    }
+
+    #[test]
+    fn end_needs_schema_2_and_a_start_without_duration() {
+        let recipe = |schema: u32, fields: &str| {
+            Recipe::from_toml(&format!(
+                r#"schema = {schema}
+name = "FIP"
+match = {{ streams = ["example.org/live"] }}
+fetch = {{ url = "https://example.org/live" }}
+[extract]
+type = "json"
+title = "title"
+{fields}
+"#
+            ))
+        };
+        let invalid = |schema, fields: &str| match recipe(schema, fields) {
+            Err(LoadError::Invalid(e)) => e,
+            other => panic!("{fields}: {other:?}"),
+        };
+        assert!(recipe(2, "start = \"start\"\nend = \"end\"").is_ok());
+        let e = invalid(1, "start = \"start\"\nend = \"end\"");
+        assert!(e.contains("`end` needs `schema = 2`"), "{e}");
+        let e = invalid(2, "end = \"end\"");
+        assert!(e.contains("give `start`"), "{e}");
+        let e = invalid(2, "start = \"start\"\nduration = \"d\"\nend = \"end\"");
+        assert!(e.contains("without `duration`"), "{e}");
+        let e = invalid(2, "start = \"start\"\nend = \"\"");
+        assert!(e.contains("empty") && e.contains("end"), "{e}");
     }
 
     #[test]
