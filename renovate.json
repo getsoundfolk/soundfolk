@@ -24,12 +24,7 @@
       "schedule": ["before 7am on the first day of the month"]
     },
     {
-      "description": "Held back: 0.28+ is on html5ever 0.40, a second HTML engine next to wry's dom_query 0.28 (html5ever 0.39); cargo-deny fails it. Lift once wry is on dom_query 0.29.",
-      "matchPackageNames": ["scraper"],
-      "allowedVersions": "<0.28"
-    },
-    {
-      "description": "Held back with scraper: nowplaying uses ego-tree's NodeId on scraper's trees, so both must use the same ego-tree (0.11 for scraper 0.27). Lift together with scraper.",
+      "description": "Held back: nowplaying uses ego-tree's NodeId on scraper's trees, so both must use the same ego-tree (0.11 for scraper 0.29). Lift when scraper moves.",
       "matchPackageNames": ["ego-tree"],
       "allowedVersions": "<0.12"
     },
@@ -44,14 +39,24 @@
       "allowedVersions": "<4.19"
     },
     {
+      "description": "Held back with zbus: ksni 0.4 moved to zbus 6",
+      "matchPackageNames": ["ksni"],
+      "allowedVersions": "<0.4"
+    },
+    {
+      "description": "Held back: 0.101 would sit next to the 0.61 that Tauri and most of the tree use; cargo-deny fails it. Lift once they move.",
+      "matchPackageNames": ["windows-sys"],
+      "allowedVersions": "<0.101"
+    },
+    {
       "description": "Held back: gtk and webkit2gtk are the versions Tauri (wry, tao, muda) already pulls in; a newer one would put a second GTK binding in the tree. Lift once Tauri moves.",
       "matchPackageNames": ["gtk"],
-      "allowedVersions": "<0.19"
+      "allowedVersions": "<0.20"
     },
     {
       "description": "Held back with gtk, see above",
       "matchPackageNames": ["webkit2gtk"],
-      "allowedVersions": "<3"
+      "allowedVersions": "<4"
     },
     {
       "description": "Held back: the Rust job runs on Ubuntu 22.04 on purpose, the system the .deb is built on (release.yml), for the same system libraries",

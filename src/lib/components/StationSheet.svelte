@@ -147,14 +147,15 @@
       <h2 class={styles.title} id="station-sheet-title">{given ?? station.name}</h2>
       <div class={styles.headerActions}>
         {#if catalog}
-          {@const favorite = player.isFavorite(catalog.id)}
+          {const favorite = $derived(player.isFavorite(catalog.id))}
           {#if !playing}
             <button
               class={styles.primary}
               type="button"
               onclick={() => player.play(playableOf(catalog))}
-              ><Icon name="play" size={14} /> Play</button
             >
+              <Icon name="play" size={14} /> Play
+            </button>
           {/if}
           <button
             class={styles.close}
@@ -164,8 +165,9 @@
             title={favorite ? 'Remove from favorites' : 'Add to favorites'}
             data-on={favorite}
             onclick={() => player.toggleFavorite(playableOf(catalog))}
-            ><Icon name="star" filled={favorite} /></button
           >
+            <Icon name="star" filled={favorite} />
+          </button>
         {/if}
         <!-- The track on air goes with the station playing: it is what makes a link clicked
              (docs/16-sharing.md §4.1). -->
@@ -179,19 +181,21 @@
             share.offerStation(
               catalog ? playableOf(catalog) : station,
               playing ? (player.nowPlaying.title ?? null) : null,
-            )}><Icon name="share" /></button
+            )}
         >
+          <Icon name="share" />
+        </button>
       </div>
-      <button class={styles.close} type="button" aria-label="Close" onclick={ui.closeStation}
-        ><Icon name="x" /></button
-      >
+      <button class={styles.close} type="button" aria-label="Close" onclick={ui.closeStation}>
+        <Icon name="x" />
+      </button>
     </header>
 
     <!-- Play and ★ report in the player, which the modal sheet covers. -->
     {#if errors.player}<div class={styles.section}><ErrorBanner area="player" /></div>{/if}
 
     {#if share.note && share.note.stationId === station.id && (share.note.from || share.note.track)}
-      {@const note = share.note}
+      {const note = $derived(share.note)}
       <!-- From a link: who sent it (as they typed it, not verified) and what was on air then. -->
       <div class={styles.section}>
         {#if note.from}<p class={styles.text}>From {note.from}</p>{/if}
@@ -288,8 +292,9 @@
                   type="button"
                   title="Open on Radio-Browser"
                   onclick={() => open(`https://www.radio-browser.info/history/${catalog.id}`)}
-                  >{catalog.id}</button
                 >
+                  {catalog.id}
+                </button>
               {:else}
                 {catalog.id}
               {/if}
@@ -306,9 +311,9 @@
         <h3 class={styles.sectionTitle} id="station-sheet-lists">In these lists</h3>
         <div class={styles.actions}>
           {#each inLists as list (list.id)}
-            <button class={styles.chip} type="button" onclick={() => ui.openList(list.id)}
-              >{list.title}</button
-            >
+            <button class={styles.chip} type="button" onclick={() => ui.openList(list.id)}>
+              {list.title}
+            </button>
           {/each}
         </div>
       </section>

@@ -68,9 +68,9 @@
     <h2 class={sheet.title} id="share-panel-title">
       {offer ? `Share ${offer.name}` : 'Share'}
     </h2>
-    <button class={sheet.close} type="button" aria-label="Close" onclick={share.closeOffer}
-      ><Icon name="x" /></button
-    >
+    <button class={sheet.close} type="button" aria-label="Close" onclick={share.closeOffer}>
+      <Icon name="x" />
+    </button>
   </header>
 
   {#if offer}

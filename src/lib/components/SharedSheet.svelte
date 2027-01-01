@@ -90,23 +90,24 @@
 </script>
 
 {#snippet addButton(name: string, url: string)}
-  {@const state = adding[url]}
+  {const state = $derived(adding[url])}
   {#if state === 'adding'}
-    <button class={styles.button} type="button" disabled aria-busy="true"
-      >Testing the stream…</button
-    >
+    <button class={styles.button} type="button" disabled aria-busy="true">
+      Testing the stream…
+    </button>
   {:else if state && 'station_id' in state}
     <button
       class={styles.primary}
       type="button"
       onclick={() => player.play({ id: state.station_id, name: state.name, url: state.stream_url })}
-      ><Icon name="play" size={14} /> Play</button
     >
+      <Icon name="play" size={14} /> Play
+    </button>
     <span class={styles.saved}>Added to My stations</span>
   {:else}
-    <button class={styles.button} type="button" onclick={() => add(name, url)}
-      >Add to My stations</button
-    >
+    <button class={styles.button} type="button" onclick={() => add(name, url)}>
+      Add to My stations
+    </button>
   {/if}
   {#if state && typeof state === 'object' && 'error' in state}
     <p class={styles.warning} role="alert">{state.error}</p>
@@ -123,9 +124,9 @@
   {#if received}
     <header class={styles.header}>
       <h2 class={styles.title} id="shared-sheet-title">{title}</h2>
-      <button class={styles.close} type="button" aria-label="Close" onclick={share.closeReceived}
-        ><Icon name="x" /></button
-      >
+      <button class={styles.close} type="button" aria-label="Close" onclick={share.closeReceived}>
+        <Icon name="x" />
+      </button>
     </header>
 
     <div class={styles.section}>
@@ -158,12 +159,12 @@
           </div>
         </dl>
         {#if inCatalog}
-          {@const station = inCatalog}
+          {const station = $derived(inCatalog)}
           <p class={styles.text}>The catalog has this stream as {station.name}.</p>
           <div class={styles.actions}>
-            <button class={styles.primary} type="button" onclick={() => showCatalog(station)}
-              >Open {station.name}</button
-            >
+            <button class={styles.primary} type="button" onclick={() => showCatalog(station)}>
+              Open {station.name}
+            </button>
           </div>
         {/if}
         <div class={styles.actions}>
@@ -174,7 +175,7 @@
           network.
         </p>
       {:else if received.kind === 'personal_list'}
-        {@const count = received.link.stations.length + received.link.personal.length}
+        {const count = $derived(received.link.stations.length + received.link.personal.length)}
         <p class={styles.text}>
           A list of {count}
           {count === 1 ? 'station' : 'stations'}. Saving a list as yours comes later: open its
@@ -186,9 +187,9 @@
         {:else if listStations}
           <div class={styles.actions}>
             {#each listStations as station (station.id)}
-              <button class={styles.chip} type="button" onclick={() => showCatalog(station)}
-                >{station.name}</button
-              >
+              <button class={styles.chip} type="button" onclick={() => showCatalog(station)}>
+                {station.name}
+              </button>
             {/each}
           </div>
           {#if listStations.length < received.link.stations.length}

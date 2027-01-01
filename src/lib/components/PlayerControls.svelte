@@ -79,8 +79,9 @@
     disabled={share.busy}
     onclick={() =>
       player.current && share.offerStation(player.current, player.nowPlaying.title ?? null)}
-    ><Icon name="share" size={16} /></button
   >
+    <Icon name="share" size={16} />
+  </button>
 {/snippet}
 
 {#snippet info()}
@@ -89,8 +90,10 @@
     type="button"
     aria-label="Station details"
     title="Station details"
-    onclick={ui.openStation}><Icon name="info" size={16} /></button
+    onclick={ui.openStation}
   >
+    <Icon name="info" size={16} />
+  </button>
 {/snippet}
 
 <section class={styles.root} aria-label="Player">
@@ -151,8 +154,9 @@
                 type="button"
                 title={`Donate to ${stationName} (${donation.domain})`}
                 onclick={() => openUrl(donation!.url).catch((e) => errors.report('player', e))}
-                >Donate</button
               >
+                Donate
+              </button>
             {/if}
             {#if lists.forCurrent.length}
               <button class={styles.inLists} type="button" onclick={ui.openStation}>
@@ -226,12 +230,12 @@
   {#if status.status === 'error' && player.goneFavorite && player.isFavorite(player.goneFavorite)}
     <p class={styles.ask}>
       Remove it from your favorites?
-      <button class={styles.answer} type="button" onclick={() => player.answerGoneFavorite(true)}
-        >Yes</button
-      >
-      <button class={styles.answer} type="button" onclick={() => player.answerGoneFavorite(false)}
-        >No</button
-      >
+      <button class={styles.answer} type="button" onclick={() => player.answerGoneFavorite(true)}>
+        Yes
+      </button>
+      <button class={styles.answer} type="button" onclick={() => player.answerGoneFavorite(false)}>
+        No
+      </button>
     </p>
   {/if}
 </section>

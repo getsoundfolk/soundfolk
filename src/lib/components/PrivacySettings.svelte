@@ -126,9 +126,9 @@
           <span class={styles.recipeError}>{problem.file}: {problem.error}</span>
         {/each}
       </span>
-      <button class="{styles.link} {styles.folder}" type="button" onclick={openRecipesFolder}
-        >Open folder</button
-      >
+      <button class="{styles.link} {styles.folder}" type="button" onclick={openRecipesFolder}>
+        Open folder
+      </button>
     </div>
   {/if}
 

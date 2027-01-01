@@ -23,5 +23,6 @@
   title={label}
   disabled={player.favorites.length === 0}
   onclick={() => api.switchFavorite(forward).catch((e) => errors.report('player', e))}
-  ><Icon name={forward ? 'next' : 'previous'} {size} /></button
 >
+  <Icon name={forward ? 'next' : 'previous'} {size} />
+</button>

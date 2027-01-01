@@ -84,7 +84,7 @@
 </script>
 
 {#snippet bars(items: Count[], format: (c: Count) => string = (c) => c.label)}
-  {@const top = max(items)}
+  {const top = $derived(max(items))}
   <ul class={styles.bars}>
     {#each items as item (item.label + (item.detail ?? ''))}
       <li
@@ -96,9 +96,9 @@
           {format(item)}
           {#if item.detail}<span class={styles.detail}>{item.detail}</span>{/if}
         </span>
-        <span class={styles.track}
-          ><span class={styles.fill} style:width={width(item.count, top)}></span></span
-        >
+        <span class={styles.track}>
+          <span class={styles.fill} style:width={width(item.count, top)}></span>
+        </span>
         <span class={styles.value}>{item.count}</span>
       </li>
     {/each}
@@ -106,7 +106,7 @@
 {/snippet}
 
 {#snippet columns(values: number[], labels: string[], every: number, format: (v: number) => string)}
-  {@const top = Math.max(...values, 0)}
+  {const top = $derived(Math.max(...values, 0))}
   <div class={styles.columns} style:--count={values.length}>
     {#each values as value, i (i)}
       <div
@@ -114,9 +114,9 @@
         data-peak={top > 0 && value === top}
         title={`${labels[i]}: ${format(value)}`}
       >
-        <span class={styles.stick}
-          ><span class={styles.rise} style:height={height(value, top)}></span></span
-        >
+        <span class={styles.stick}>
+          <span class={styles.rise} style:height={height(value, top)}></span>
+        </span>
         <span class={styles.tick}>{i % every === 0 ? labels[i] : ''}</span>
       </div>
     {/each}
@@ -163,9 +163,9 @@
         Artists, albums, genres, decades and countries need your liked tracks to be identified on
         MusicBrainz, the open music database. Only the artist and title of liked tracks are sent.
       </p>
-      <button class={styles.action} type="button" onclick={enableIdentification}
-        >Turn on identification</button
-      >
+      <button class={styles.action} type="button" onclick={enableIdentification}>
+        Turn on identification
+      </button>
     </div>
   {:else if stats.identification.pending > 0}
     <p class={styles.note}>
@@ -272,11 +272,11 @@
       </p>
       <table class={styles.table}>
         <thead>
-          <tr
-            ><th scope="col">Station</th><th scope="col">Repetition</th><th scope="col"
-              >Diversity</th
-            ><th scope="col">Unrecognised</th></tr
-          >
+          <tr>
+            <th scope="col">Station</th><th scope="col">Repetition</th><th scope="col">
+              Diversity
+            </th><th scope="col">Unrecognised</th>
+          </tr>
         </thead>
         <tbody>
           {#each quality as s (s.station_id)}
@@ -284,7 +284,7 @@
               <th scope="row">{s.name}</th>
               <td>{s.repetition?.toFixed(1) ?? '–'}×</td>
               <td>{s.diversity?.toFixed(0) ?? '–'}</td>
-              <td>{s.unrecognised_share !== null ? percent(s.unrecognised_share) : '–'}</td>
+              <td>{s.unrecognised_share != null ? percent(s.unrecognised_share) : '–'}</td>
             </tr>
           {/each}
         </tbody>

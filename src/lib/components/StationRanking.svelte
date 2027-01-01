@@ -18,7 +18,7 @@
     if (stationOrder === 'likes')
       return list.filter((s) => s.likes > 0 || s.listening_hours > 0).slice(0, 10);
     return list
-      .filter((s) => s.listening_hours >= MIN_HOURS_FOR_RATE && s.likes_per_hour !== null)
+      .filter((s) => s.listening_hours >= MIN_HOURS_FOR_RATE && s.likes_per_hour != null)
       .sort((a, b) => b.likes_per_hour! - a.likes_per_hour!)
       .slice(0, 10);
   });
@@ -43,15 +43,19 @@
           role="radio"
           aria-checked={stationOrder === 'likes'}
           tabindex={stationOrder === 'likes' ? 0 : -1}
-          onclick={() => (stationOrder = 'likes')}>Likes</button
+          onclick={() => (stationOrder = 'likes')}
         >
+          Likes
+        </button>
         <button
           type="button"
           role="radio"
           aria-checked={stationOrder === 'rate'}
           tabindex={stationOrder === 'rate' ? 0 : -1}
-          onclick={() => (stationOrder = 'rate')}>Per hour</button
+          onclick={() => (stationOrder = 'rate')}
         >
+          Per hour
+        </button>
       </div>
     </header>
     {#if stationOrder === 'rate'}
@@ -65,29 +69,30 @@
     {:else}
       <ul class={styles.bars}>
         {#each stations as s (s.station_id)}
-          {@const meta = [
-            plural(s.likes, 'like'),
-            s.listening_hours > 0 ? hours(s.listening_hours) : null,
-            s.likes_per_hour !== null && s.listening_hours >= MIN_HOURS_FOR_RATE
-              ? `${s.likes_per_hour.toFixed(1)}/h`
-              : null,
-            s.like_rate !== null ? `${percent(s.like_rate)} of tracks` : null,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
+          {const meta = $derived(
+            [
+              plural(s.likes, 'like'),
+              s.listening_hours > 0 ? hours(s.listening_hours) : null,
+              s.likes_per_hour != null && s.listening_hours >= MIN_HOURS_FOR_RATE
+                ? `${s.likes_per_hour.toFixed(1)}/h`
+                : null,
+              s.like_rate != null ? `${percent(s.like_rate)} of tracks` : null,
+            ]
+              .filter(Boolean)
+              .join(' · '),
+          )}
           <li
             class={styles.bar}
             data-peak={stationMax > 0 && stationValue(s) === stationMax}
             title={`${s.name}: ${meta}`}
           >
             <span class={styles.label}>{s.name}<span class={styles.detail}>{meta}</span></span>
-            <span class={styles.track}
-              ><span class={styles.fill} style:width={width(stationValue(s), stationMax)}
-              ></span></span
-            >
-            <span class={styles.value}
-              >{stationOrder === 'likes' ? s.likes : stationValue(s).toFixed(1)}</span
-            >
+            <span class={styles.track}>
+              <span class={styles.fill} style:width={width(stationValue(s), stationMax)}></span>
+            </span>
+            <span class={styles.value}>
+              {stationOrder === 'likes' ? s.likes : stationValue(s).toFixed(1)}
+            </span>
           </li>
         {/each}
       </ul>

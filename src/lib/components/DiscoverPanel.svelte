@@ -70,8 +70,10 @@
     type="button"
     disabled={player.surprising}
     title={player.surprising ? 'Finding a station…' : 'Play a random station'}
-    onclick={() => player.surprise()}><Icon name="shuffle" size={16} />Surprise me</button
+    onclick={() => player.surprise()}
   >
+    <Icon name="shuffle" size={16} />Surprise me
+  </button>
 </div>
 
 {#if search.text.trim() === ''}
@@ -139,7 +141,9 @@
       disabled={search.loading}
       aria-busy={search.loading}
       title={search.loading ? 'Loading…' : undefined}
-      onclick={() => search.search(false)}>Show more</button
+      onclick={() => search.search(false)}
     >
+      Show more
+    </button>
   {/if}
 {/if}

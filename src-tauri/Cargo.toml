@@ -54,8 +54,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # The window's TypeScript bindings (`src/lib/bindings.ts`), generated from the commands and their
 # types: `cargo test bindings` writes them. Pinned: these are release candidates.
-specta = { version = "=2.0.0-rc.26", features = ["derive"] }
-tauri-specta = { version = "=2.0.0-rc.26", features = ["typescript"] }
+specta = { version = "=2.0.0-rc.29", features = ["derive"] }
+tauri-specta = { version = "=2.0.0-rc.30", features = ["typescript"] }
 # Station logos kept on disk, handed to the window inline (`data:` addresses)
 base64 = "0.23"
 thiserror = "2"
@@ -63,14 +63,14 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 # Local database (SQLite statically compiled, no system dependency)
-rusqlite = { version = "0.43", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 
 # Desktop audio engine, 100% Rust
 #   stream-download : HTTP network buffer (reqwest re-exported, rustls TLS)
 #   symphonia       : demuxing + decoding MP3 / AAC (ADTS & MP4) / Ogg Vorbis / FLAC / WAV
 #   cpal            : sound card output (ALSA by default on Linux)
 #   rtrb            : lock-free SPSC ring buffer between decoder and audio callback
-stream-download = { version = "0.24", default-features = false, features = ["reqwest", "reqwest-rustls"] }
+stream-download = { version = "0.25", default-features = false, features = ["reqwest", "reqwest-rustls"] }
 symphonia = { version = "0.6", default-features = false, features = ["mp3", "aac", "isomp4", "ogg", "vorbis", "flac", "wav", "pcm", "id3v2"] }
 cpal = "0.18"
 rtrb = "0.4"
@@ -85,7 +85,7 @@ ebur128 = { version = "0.1.11", default-features = false }
 # Track titles: accent folding for comparison keys
 unicode-normalization = "0.1"
 # The QR code of a share link, as SVG (docs/16-sharing.md §4.1)
-qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+qrcode = { version = "0.15", default-features = false, features = ["svg"] }
 
 # Titles of streams without metadata: recipes, server status pages, scheduling (no I/O)
 soundfolk-nowplaying = { path = "crates/nowplaying" }
@@ -136,9 +136,9 @@ zbus = "5"
 # Notification area icon: StatusNotifierItem, so that a left click reaches the app (see tray.rs)
 ksni = "0.3.6"
 # The mini player's web view gives up its minimum height (mini.rs); already pulled in by Tauri
-gtk = "0.18"
+gtk = "0.19"
 # The web views drawn without the GPU (windows.rs); already pulled in by Tauri
-webkit2gtk = "2"
+webkit2gtk = "3"
 # Stops WebKit's network process and trims the heap once no window is left (memory.rs); already
 # pulled in by Tauri
 libc = "0.2"
@@ -146,7 +146,7 @@ libc = "0.2"
 [dev-dependencies]
 tokio = { version = "1", features = ["macros"] }
 # Writes the TypeScript bindings (`cargo test bindings`), with tauri-specta's exporter
-specta-typescript = "=0.0.13"
+specta-typescript = "=0.0.16"
 
 # Dependencies (Tauri, GTK, WebKit…) without debug info: smaller and faster debug builds. Our own crates
 # keep it in full; panics and backtraces still name the dependencies' functions. To step into a

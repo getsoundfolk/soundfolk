@@ -3,7 +3,7 @@
 import type { NowPlaying } from './api';
 
 /** Artist and title kept apart: by the source, or by the history. */
-type Split = { artist: string | null; title: string };
+type Split = { artist?: string | null; title: string };
 
 /** The track on air, under the station's name: title and artist, and both on one line where there
  *  is room for one only.

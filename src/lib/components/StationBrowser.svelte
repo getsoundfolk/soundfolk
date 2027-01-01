@@ -90,8 +90,9 @@
           onclick={() => (tab = t.id)}
         >
           {t.label}
-          {#if t.id === 'listen' && favoriteCount}<span class={styles.count}>{favoriteCount}</span
-            >{/if}
+          {#if t.id === 'listen' && favoriteCount}<span class={styles.count}>
+              {favoriteCount}
+            </span>{/if}
         </button>
       {/each}
     </div>
@@ -101,8 +102,9 @@
       aria-label="Mini player"
       title="Mini player"
       onclick={() => api.openMiniPlayer().catch((e) => errors.report('player', e))}
-      ><Icon name="mini" size={18} /></button
     >
+      <Icon name="mini" size={18} />
+    </button>
     <button
       class={styles.tool}
       type="button"
@@ -112,11 +114,12 @@
         : 'Settings'}
       bind:this={gear}
       onclick={ui.openSettings}
-      ><Icon name="settings" size={18} />{#if updates.available}<span
+    >
+      <Icon name="settings" size={18} />{#if updates.available}<span
           class={styles.dot}
           aria-hidden="true"
-        ></span>{/if}</button
-    >
+        ></span>{/if}
+    </button>
   </div>
 
   <div class={styles.panel} role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>

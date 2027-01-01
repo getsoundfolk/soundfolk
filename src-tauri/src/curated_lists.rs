@@ -176,7 +176,6 @@ pub fn start(
 /// published since the last daily check (docs/16-sharing.md §3.3). At most once a minute, since
 /// links can come in bursts. Returns whether new lists arrived.
 #[tauri::command]
-#[specta::specta]
 pub async fn refresh_curated_lists(
     app: tauri::AppHandle,
     lists: tauri::State<'_, Arc<CuratedLists>>,
@@ -211,7 +210,6 @@ pub async fn refresh_curated_lists(
 
 /// Every list, in the published order (the app sorts them by title).
 #[tauri::command]
-#[specta::specta]
 pub async fn get_curated_lists(
     lists: tauri::State<'_, Arc<CuratedLists>>,
 ) -> AppResult<Vec<CuratedList>> {
@@ -220,7 +218,6 @@ pub async fn get_curated_lists(
 
 /// The lists the station being played or shown is in.
 #[tauri::command]
-#[specta::specta]
 pub async fn get_lists_for_station(
     lists: tauri::State<'_, Arc<CuratedLists>>,
     station_id: Option<String>,
@@ -232,7 +229,6 @@ pub async fn get_lists_for_station(
 /// A list's stations from the catalog, in the curator's order, the ones the catalog's last check
 /// could not reach ranked last (shown with a warning).
 #[tauri::command]
-#[specta::specta]
 pub async fn get_curated_list_stations(
     lists: tauri::State<'_, Arc<CuratedLists>>,
     catalog: tauri::State<'_, CatalogState>,
@@ -244,7 +240,6 @@ pub async fn get_curated_list_stations(
 
 /// Saves a list as an M3U playlist in the Downloads folder, for another player.
 #[tauri::command]
-#[specta::specta]
 pub async fn export_curated_list(
     app: tauri::AppHandle,
     lists: tauri::State<'_, Arc<CuratedLists>>,
@@ -265,7 +260,6 @@ pub async fn export_curated_list(
 /// The ids of the lists the listener marked as favorites (14 §6.4). Only the id is kept: a list
 /// that left `lists.json` is simply not shown, and comes back if it is published again.
 #[tauri::command]
-#[specta::specta]
 pub async fn get_favorite_lists(db: tauri::State<'_, Database>) -> AppResult<Vec<String>> {
     with_db(&db, |db| {
         Ok(db.list(settings::FAVORITE_LISTS)?.unwrap_or_default())
@@ -275,7 +269,6 @@ pub async fn get_favorite_lists(db: tauri::State<'_, Database>) -> AppResult<Vec
 
 /// Marks or unmarks a list as a favorite; returns the favorite list ids.
 #[tauri::command]
-#[specta::specta]
 pub async fn set_favorite_list(
     db: tauri::State<'_, Database>,
     id: String,
@@ -315,7 +308,6 @@ pub enum MyList {
 
 /// Saves the favorites (stations only) or the personal stations as an M3U playlist.
 #[tauri::command]
-#[specta::specta]
 pub async fn export_my_list(
     app: tauri::AppHandle,
     db: tauri::State<'_, Database>,

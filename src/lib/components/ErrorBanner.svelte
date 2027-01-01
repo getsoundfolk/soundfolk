@@ -15,7 +15,9 @@
       class={styles.close}
       type="button"
       aria-label="Dismiss"
-      onclick={() => errors.clear(area)}><Icon name="x" /></button
+      onclick={() => errors.clear(area)}
     >
+      <Icon name="x" />
+    </button>
   </p>
 {/if}

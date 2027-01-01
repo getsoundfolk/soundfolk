@@ -280,7 +280,6 @@ pub struct UpdateCheck {
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn get_update_check(
     db: State<'_, Database>,
     updates: State<'_, Arc<Updates>>,
@@ -297,7 +296,6 @@ pub async fn get_update_check(
 
 /// Switched on, it checks at once if the last check is a day old.
 #[tauri::command]
-#[specta::specta]
 pub async fn set_update_check(
     db: State<'_, Database>,
     updates: State<'_, Arc<Updates>>,
@@ -315,7 +313,6 @@ pub async fn set_update_check(
 
 /// The newer version to tell the listener about, if there is one.
 #[tauri::command]
-#[specta::specta]
 pub async fn get_update(
     db: State<'_, Database>,
     updates: State<'_, Arc<Updates>>,
@@ -331,7 +328,6 @@ pub async fn get_update(
 /// The updater reads `latest.json` again from `tauri.conf.json`'s address (`SOUNDFOLK_UPDATE_URL`
 /// does not apply), with its own HTTP client: our own service, and the package is signed.
 #[tauri::command]
-#[specta::specta]
 pub async fn install_update(app: AppHandle) -> AppResult<()> {
     use tauri_plugin_updater::UpdaterExt;
 
@@ -363,7 +359,6 @@ pub async fn install_update(app: AppHandle) -> AppResult<()> {
 
 /// No more notice for this version.
 #[tauri::command]
-#[specta::specta]
 pub async fn skip_update(db: State<'_, Database>, version: String) -> AppResult<()> {
     with_db(&db, move |db| {
         Ok(db.set_text(settings::UPDATE_SKIPPED, &version)?)

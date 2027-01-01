@@ -207,9 +207,9 @@ export function checkCustom(name: string, template: string): string | null {
 }
 
 /** `Artist - Title`, or the title alone: the ICY form, as the backend builds it. */
-export const displayTitle = (t: { artist: string | null; title: string }) =>
+export const displayTitle = (t: { artist?: string | null; title: string }) =>
   t.artist ? `${t.artist} - ${t.title}` : t.title;
 
 /** Text to paste in a message: the track, the station it was heard on, and where. */
-export const shareText = (track: string, station: string | null) =>
+export const shareText = (track: string, station?: string | null) =>
   station ? `${track} — heard on ${station} (via Soundfolk)` : `${track} (via Soundfolk)`;

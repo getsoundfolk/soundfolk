@@ -56,8 +56,10 @@
       type="button"
       aria-label={`Move ${name}`}
       title="Drag, or use ↑ ↓, to reorder"
-      {...handle}><Icon name="grip" /></button
+      {...handle}
     >
+      <Icon name="grip" />
+    </button>
   {/if}
   <button
     class={styles.play}
@@ -86,8 +88,10 @@
       type="button"
       aria-label={`Details of ${name}`}
       title="Details"
-      onclick={oninfo}><Icon name="info" /></button
+      onclick={oninfo}
     >
+      <Icon name="info" />
+    </button>
   {/if}
   {#if onremove}
     <button
@@ -95,8 +99,10 @@
       type="button"
       aria-label={`Remove ${name}`}
       title="Remove"
-      onclick={onremove}><Icon name="x" /></button
+      onclick={onremove}
     >
+      <Icon name="x" />
+    </button>
   {/if}
   <button
     class={styles.icon}
@@ -104,6 +110,8 @@
     aria-pressed={favorite}
     aria-label={favorite ? `Remove ${name} from favorites` : `Add ${name} to favorites`}
     data-on={favorite}
-    onclick={onfavorite}><Icon name="star" filled={favorite} /></button
+    onclick={onfavorite}
   >
+    <Icon name="star" filled={favorite} />
+  </button>
 </li>

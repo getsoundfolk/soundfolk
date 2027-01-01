@@ -62,7 +62,7 @@ class CatalogSearch {
       });
       if (mine !== this.requestId) return;
       this.results = reset ? page.stations : [...this.results, ...page.stations];
-      this.nextOffset = page.next_offset;
+      this.nextOffset = page.next_offset ?? null;
     } catch (e) {
       if (mine === this.requestId) {
         this.error = errorMessage(e);

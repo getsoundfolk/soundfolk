@@ -143,7 +143,6 @@ pub fn start(
 
 /// The donation page of the station being played or shown, if the list has one.
 #[tauri::command]
-#[specta::specta]
 pub async fn get_donation_link(
     donations: tauri::State<'_, Arc<Donations>>,
     station_id: Option<String>,

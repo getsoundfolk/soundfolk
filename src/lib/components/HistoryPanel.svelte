@@ -31,10 +31,10 @@
     id: string;
     historyId?: number;
     track_key: string;
-    artist: string | null;
+    artist?: string | null;
     title: string;
     station_id: string;
-    station_name: string | null;
+    station_name?: string | null;
     at: Date;
     liked: boolean;
     search_query: string;
@@ -194,8 +194,10 @@
         role="radio"
         aria-checked={view === v.id}
         tabindex={view === v.id ? 0 : -1}
-        onclick={() => ((view = v.id), (menuId = null))}>{v.label}</button
+        onclick={() => ((view = v.id), (menuId = null))}
       >
+        {v.label}
+      </button>
     {/each}
   </div>
   {#if view !== 'stats'}
@@ -241,8 +243,9 @@
               aria-label={row.liked ? `Unlike ${row.title}` : `Like ${row.title}`}
               data-on={row.liked}
               onclick={() => history.toggleLike(row, 'history')}
-              ><Icon name="heart" filled={row.liked} /></button
             >
+              <Icon name="heart" filled={row.liked} />
+            </button>
 
             <!-- svelte-ignore a11y_no_static_element_interactions -->
             <div class={styles.text} title="Double-click to copy" ondblclick={() => copyTitle(row)}>
@@ -273,8 +276,10 @@
           title={text.trim()
             ? `Save the tracks matching “${text.trim()}” to Downloads`
             : 'Save to the Downloads folder'}
-          onclick={() => exportAs(format)}>Export {format.toUpperCase()}</button
+          onclick={() => exportAs(format)}
         >
+          Export {format.toUpperCase()}
+        </button>
       {/each}
     </div>
   {/if}

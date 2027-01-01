@@ -34,7 +34,6 @@ skip = [
     # Tauri (tauri-utils, swift-rs, plist, image): older majors than the rest of the tree
     { crate = "base64:<0.23", reason = "Tauri" },
     { crate = "getrandom:<0.4", reason = "Tauri" },
-    { crate = "heck:<0.5", reason = "Tauri" },
     { crate = "miniz_oxide:<0.9", reason = "Tauri (png, ico)" },
     { crate = "schemars:<1", reason = "tauri-utils" },
     { crate = "schemars_derive:<1", reason = "tauri-utils" },
@@ -44,19 +43,12 @@ skip = [
     { crate = "foldhash:<0.2", reason = "arboard (clipboard plugin)" },
     { crate = "quick-xml:<0.42", reason = "wayland-scanner (clipboard plugin)" },
     { crate = "dirs:<7", reason = "tauri-plugin-autostart" },
-    # GTK3 / WebKitGTK bindings (gtk-rs 0.18) and their build crates (system-deps)
+    # GTK3 / WebKitGTK bindings and their build crates
     { crate = "bitflags:<2", reason = "webkit2gtk, javascriptcore-rs" },
-    { crate = "syn:<2", reason = "proc-macro-error (glib-macros, gtk3-macros)" },
-    { crate = "thiserror:<2", reason = "gtk-rs 0.18" },
-    { crate = "thiserror-impl:<2", reason = "gtk-rs 0.18" },
-    { crate = "proc-macro-crate:<3", reason = "glib-macros, gtk3-macros" },
-    { crate = "toml:<1", reason = "system-deps" },
-    { crate = "toml_edit:<0.25", reason = "system-deps, proc-macro-crate 1 and 2" },
-    { crate = "toml_datetime:<1", reason = "system-deps" },
-    { crate = "serde_spanned:<1", reason = "system-deps" },
-    { crate = "winnow:<1", reason = "system-deps" },
+    { crate = "system-deps:<9", reason = "soup3-sys" },
     # Crates moving to a new major: both live side by side until the ecosystem has moved
     { crate = "syn:>=3", reason = "syn 3 arriving (async-recursion, zbus...), syn 2 still most of the tree" },
+    { crate = "windows-link:>=0.101", reason = "tokio is ahead of the rest of the tree" },
     { crate = "parking_lot:>=0.13", reason = "stream-download is ahead of the rest of the tree" },
     { crate = "parking_lot_core:>=0.10", reason = "stream-download (parking_lot 0.13)" },
     { crate = "lock_api:>=0.5", reason = "stream-download (parking_lot 0.13)" },

@@ -85,11 +85,13 @@
       <button
         class={styles.link}
         type="button"
-        onclick={() => surpriseFrom(player.favorites.map(playableOfSaved))}>Surprise me</button
+        onclick={() => surpriseFrom(player.favorites.map(playableOfSaved))}
       >
-      <button class={styles.link} type="button" onclick={() => exportMine('favorites')}
-        >Export M3U</button
-      >
+        Surprise me
+      </button>
+      <button class={styles.link} type="button" onclick={() => exportMine('favorites')}>
+        Export M3U
+      </button>
     {/if}
   </header>
   {#if favoriteCount === 0}
@@ -104,11 +106,9 @@
         <li class={styles.card}>
           <button class={styles.cardOpen} type="button" onclick={() => ui.openList(l.id)}>
             <span class={styles.cardTitle}>{l.title}</span>
-            <span class={styles.cardMeta}
-              >List by {l.curators.map((c) => `@${c}`).join(', ')} · {stationCount(
-                l.items.length,
-              )}</span
-            >
+            <span class={styles.cardMeta}>
+              List by {l.curators.map((c) => `@${c}`).join(', ')} · {stationCount(l.items.length)}
+            </span>
           </button>
           <button
             class={styles.star}
@@ -117,8 +117,9 @@
             aria-label={`Remove ${l.title} from favorites`}
             title="Remove from favorites"
             onclick={() => lists.toggleFavorite(l.id).catch((e) => errors.report('player', e))}
-            ><Icon name="star" filled /></button
           >
+            <Icon name="star" filled />
+          </button>
         </li>
       {/each}
     </ul>
@@ -150,19 +151,22 @@
       <button
         class={styles.link}
         type="button"
-        onclick={() => surpriseFrom(personal.map(playableOfSaved))}>Surprise me</button
+        onclick={() => surpriseFrom(personal.map(playableOfSaved))}
       >
-      <button class={styles.link} type="button" onclick={() => exportMine('my_stations')}
-        >Export M3U</button
-      >
+        Surprise me
+      </button>
+      <button class={styles.link} type="button" onclick={() => exportMine('my_stations')}>
+        Export M3U
+      </button>
     {/if}
     <button
       class={styles.link}
       type="button"
       aria-expanded={adding}
       onclick={() => (adding = !adding)}
-      >{#if !adding}<Icon name="plus" size={14} />{/if}{adding ? 'Cancel' : 'Add a station'}</button
     >
+      {#if !adding}<Icon name="plus" size={14} />{/if}{adding ? 'Cancel' : 'Add a station'}
+    </button>
   </header>
   <ErrorBanner area="stations" />
   {#if adding}

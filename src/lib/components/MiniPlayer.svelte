@@ -113,8 +113,9 @@
     title={player.active ? 'Pause' : 'Play'}
     disabled={!player.current}
     onclick={() => player.toggle()}
-    ><Icon name={player.active ? 'pause' : 'play'} size={compact ? 14 : 16} /></button
   >
+    <Icon name={player.active ? 'pause' : 'play'} size={compact ? 14 : 16} />
+  </button>
 {/snippet}
 
 {#snippet art(className: string)}
@@ -143,8 +144,10 @@
       type="button"
       aria-label="Enlarge the mini player"
       title="Enlarge the mini player"
-      onclick={() => setCompact(false)}><Icon name="expand" size={14} /></button
+      onclick={() => setCompact(false)}
     >
+      <Icon name="expand" size={14} />
+    </button>
     <div class={styles.compactBody}>
       <p class={styles.compactTitle} title={onAir.station}>{onAir.station}</p>
       {#if message}
@@ -172,8 +175,10 @@
       type="button"
       aria-label="Back to the full player"
       title="Back to the full player"
-      onclick={back}><Icon name="window" size={14} /></button
+      onclick={back}
     >
+      <Icon name="window" size={14} />
+    </button>
 
     <section class={styles.left} aria-label="Player">
       <div class={styles.tools}>
@@ -220,8 +225,10 @@
           type="button"
           aria-label="Shrink the mini player"
           title="Shrink the mini player"
-          onclick={() => setCompact(true)}><Icon name="shrink" /></button
+          onclick={() => setCompact(true)}
         >
+          <Icon name="shrink" />
+        </button>
         <LikeButton class={styles.artButton} />
       </div>
 
@@ -239,7 +246,7 @@
             {message}
           </p>
         {:else if onAir.upNext}
-          {@const next = onAir.upNext}
+          {const next = $derived(onAir.upNext)}
           <p class={styles.message} title={next.text}>
             Up next{#if next.time}&nbsp;at {next.time}{/if}: {next.text}
           </p>
@@ -251,21 +258,23 @@
       <div class={styles.list} bind:this={list}>
         {#if tab === 'favorites'}
           {#each player.favorites as f (f.station_id)}
-            {@const name = stationNames.shown(f.station_id, f.name)}
-            {@const on = f.station_id === player.current?.id}
+            {const name = $derived(stationNames.shown(f.station_id, f.name))}
+            {const on = $derived(f.station_id === player.current?.id)}
             <button
               class={styles.item}
               type="button"
               aria-current={on}
               title={name}
-              onclick={() => player.play(playableOfSaved(f))}>{name}</button
+              onclick={() => player.play(playableOfSaved(f))}
             >
+              {name}
+            </button>
           {:else}
             <p class={styles.empty}>No favorites yet: star a station in the full player.</p>
           {/each}
         {:else}
           {#each recent as entry (entry.id)}
-            {@const text = displayTitle(entry)}
+            {const text = $derived(displayTitle(entry))}
             <p class={styles.entry} title={text}>
               <span class={styles.entryTitle}>{entry.title}</span>
               {#if entry.artist}<span class={styles.entryArtist}>{entry.artist}</span>{/if}
@@ -287,8 +296,9 @@
           aria-label="Recently heard"
           title="Recently heard"
           onclick={() => (tab = tab === 'recent' ? 'favorites' : 'recent')}
-          ><Icon name="history" /></button
         >
+          <Icon name="history" />
+        </button>
       </div>
     </section>
   {/if}

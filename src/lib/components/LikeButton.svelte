@@ -9,7 +9,7 @@
 </script>
 
 {#if history.onAir}
-  {@const track = history.onAir}
+  {const track = $derived(history.onAir)}
   <button
     class={className}
     type="button"
@@ -18,6 +18,7 @@
     title={track.liked ? 'Unlike' : 'Like'}
     data-on={track.liked}
     onclick={() => history.toggleLike({ ...track, historyId: track.id }, 'player')}
-    ><Icon name="heart" {size} filled={track.liked} /></button
   >
+    <Icon name="heart" {size} filled={track.liked} />
+  </button>
 {/if}

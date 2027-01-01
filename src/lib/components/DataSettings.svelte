@@ -98,14 +98,18 @@
         class={styles.link}
         type="button"
         disabled={exporting || !summary?.count}
-        onclick={() => exportHistory('csv')}>CSV</button
+        onclick={() => exportHistory('csv')}
       >
+        CSV
+      </button>
       <button
         class={styles.link}
         type="button"
         disabled={exporting || !summary?.count}
-        onclick={() => exportHistory('json')}>JSON</button
+        onclick={() => exportHistory('json')}
       >
+        JSON
+      </button>
     </span>
   </div>
 
@@ -132,8 +136,10 @@
             class={styles.link}
             type="button"
             bind:this={cancelClear}
-            onclick={() => (confirmingClear = false)}>Cancel</button
+            onclick={() => (confirmingClear = false)}
           >
+            Cancel
+          </button>
           <button class={styles.danger} type="button" disabled={clearing} onclick={clearHistory}>
             Delete {tracks(summary.count)}
           </button>
@@ -145,8 +151,10 @@
         class="{styles.link} {styles.dataActions}"
         type="button"
         disabled={!summary?.count}
-        onclick={askClear}>Clear…</button
+        onclick={askClear}
       >
+        Clear…
+      </button>
     {/if}
   </div>
 

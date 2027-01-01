@@ -107,7 +107,7 @@ class ShareStore {
         case 'station': {
           const station = await api.getStation(link.id);
           if (!station) return this.show({ kind: 'gone', link });
-          this.note = { stationId: station.id, from: link.from, track: link.track };
+          this.note = { stationId: station.id, from: link.from ?? null, track: link.track ?? null };
           ui.showStation(station);
           return;
         }

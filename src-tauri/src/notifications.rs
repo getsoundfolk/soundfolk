@@ -268,13 +268,11 @@ fn init(identifier: &str) {
 fn init(_identifier: &str) {}
 
 #[tauri::command]
-#[specta::specta]
 pub async fn get_track_notifications(db: State<'_, Database>) -> AppResult<bool> {
     with_db(&db, |db| Ok(db.flag(settings::TRACK_NOTIFICATIONS)?)).await
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn set_track_notifications(
     db: State<'_, Database>,
     notifications: State<'_, TrackNotifications>,

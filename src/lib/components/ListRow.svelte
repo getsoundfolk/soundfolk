@@ -51,8 +51,10 @@
           class={styles.title}
           id={`row-${list.id}`}
           type="button"
-          onclick={() => ui.openList(list.id)}>{list.title}</button
+          onclick={() => ui.openList(list.id)}
         >
+          {list.title}
+        </button>
         <span class={styles.by}>by {list.curators.map((c) => `@${c}`).join(', ')}</span>
       </h3>
       <p class={styles.description}>{list.description}</p>
@@ -61,8 +63,10 @@
       class={styles.link}
       type="button"
       aria-label={`See all ${list.items.length} stations of ${list.title}`}
-      onclick={() => ui.openList(list.id)}>See all {list.items.length}</button
+      onclick={() => ui.openList(list.id)}
     >
+      See all {list.items.length}
+    </button>
     <button
       class={styles.star}
       type="button"
@@ -73,8 +77,9 @@
       title={favorite ? 'Remove from favorites' : 'Add to favorites'}
       data-on={favorite}
       onclick={() => lists.toggleFavorite(list.id).catch((e) => errors.report('player', e))}
-      ><Icon name="star" filled={favorite} /></button
     >
+      <Icon name="star" filled={favorite} />
+    </button>
   </header>
 
   <ul class={styles.strip}>
@@ -89,10 +94,10 @@
           onclick={() => player.play(playableOf(s))}
         >
           <span class={styles.name}>{stationNames.shown(s.id, s.name)}</span>
-          <span class={styles.small}
-            >{#if player.current?.id === s.id}<span class={styles.onAir} aria-hidden="true"
-              ></span>On air{:else}{s.country_code ?? ''}{/if}</span
-          >
+          <span class={styles.small}>
+            {#if player.current?.id === s.id}<span class={styles.onAir} aria-hidden="true"></span>On
+              air{:else}{s.country_code ?? ''}{/if}
+          </span>
         </button>
       </li>
     {:else}

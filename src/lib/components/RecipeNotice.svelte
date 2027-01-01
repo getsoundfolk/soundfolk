@@ -21,7 +21,7 @@
 
 <!-- The station sheet shows it itself while open. -->
 {#if player.recipeNotice && !ui.stationOpen}
-  {@const notice = player.recipeNotice}
+  {const notice = $derived(player.recipeNotice)}
   <aside class={styles.notice} data-ok={notice.ok} role="status" aria-label="Recipe saved">
     <p class={styles.text}>
       <span class={styles.file}>{notice.file}</span>
@@ -31,7 +31,9 @@
       class={styles.close}
       type="button"
       aria-label="Dismiss"
-      onclick={() => player.dismissRecipeNotice()}><Icon name="x" /></button
+      onclick={() => player.dismissRecipeNotice()}
     >
+      <Icon name="x" />
+    </button>
   </aside>
 {/if}

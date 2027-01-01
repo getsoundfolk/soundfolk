@@ -22,10 +22,10 @@
     onnotify,
   }: {
     track: {
-      artist: string | null;
+      artist?: string | null;
       title: string;
       station_id: string;
-      station_name: string | null;
+      station_name?: string | null;
       search_query: string;
     };
     open: boolean;
@@ -101,7 +101,7 @@
   }
 
   const copy = (text: string, done: string) => act(() => writeText(text), done);
-  const resolve = () => api.resolveStation(track.station_id, track.station_name);
+  const resolve = () => api.resolveStation(track.station_id, track.station_name ?? null);
 </script>
 
 <div class={styles.actions}>
@@ -112,8 +112,10 @@
     aria-label={`Actions for ${track.title}`}
     aria-haspopup="menu"
     aria-expanded={open}
-    onclick={toggle}><Icon name="more" /></button
+    onclick={toggle}
   >
+    <Icon name="more" />
+  </button>
   {#if open}
     <div
       class={styles.menu}

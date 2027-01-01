@@ -75,8 +75,10 @@
           type="button"
           aria-label={`Move ${item.name}`}
           title="Drag, or use ↑ ↓, to reorder"
-          {...order.handle(item.id)}><Icon name="grip" /></button
+          {...order.handle(item.id)}
         >
+          <Icon name="grip" />
+        </button>
         <span class={styles.rank} aria-hidden="true">{index + 1}</span>
         <label class={styles.option}>
           <span class={styles.text}>

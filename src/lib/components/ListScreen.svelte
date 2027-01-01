@@ -85,9 +85,10 @@
 </script>
 
 <div class={styles.screen}>
-  <button class={styles.back} type="button" onclick={() => ui.openList(null)}
-    ><Icon name="back" /> {back}</button
-  >
+  <button class={styles.back} type="button" onclick={() => ui.openList(null)}>
+    <Icon name="back" />
+    {back}
+  </button>
   <header class={styles.header}>
     <div class={styles.titleLine}>
       <h2 class={styles.title}>{list.title}</h2>
@@ -100,8 +101,10 @@
           : `Add ${list.title} to favorites`}
         title={favorite ? 'Remove from favorites' : 'Add to favorites'}
         data-on={favorite}
-        onclick={toggleFavorite}><Icon name="star" size={18} filled={favorite} /></button
+        onclick={toggleFavorite}
       >
+        <Icon name="star" size={18} filled={favorite} />
+      </button>
     </div>
     <p class={styles.description}>{list.description}</p>
     <p class={styles.meta}>
@@ -111,28 +114,34 @@
           class={styles.curator}
           type="button"
           title={`github.com/${login}`}
-          onclick={() => open(`https://github.com/${login}`)}>@{login}</button
-        >{/each}
+          onclick={() => open(`https://github.com/${login}`)}
+        >
+          @{login}
+        </button>{/each}
       · {list.items.length}
       {list.items.length === 1 ? 'station' : 'stations'}
     </p>
   </header>
   <div class={styles.actions}>
-    <button class={styles.button} type="button" disabled={stations.length === 0} onclick={surprise}
-      >Surprise me</button
-    >
+    <button class={styles.button} type="button" disabled={stations.length === 0} onclick={surprise}>
+      Surprise me
+    </button>
     <button
       class={styles.button}
       type="button"
       disabled={stations.length === 0 || exporting}
-      onclick={exportM3u}>Export M3U</button
+      onclick={exportM3u}
     >
+      Export M3U
+    </button>
     <button
       class={styles.button}
       type="button"
       disabled={share.busy}
-      onclick={() => share.offerList(list.id, list.title)}>Share</button
+      onclick={() => share.offerList(list.id, list.title)}
     >
+      Share
+    </button>
   </div>
   {#if notice}<p class={styles.notice} role="status">{notice}</p>{/if}
   {#if error}<p class={styles.error} role="alert">{error}</p>{/if}

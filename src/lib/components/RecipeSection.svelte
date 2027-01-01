@@ -81,7 +81,7 @@
     }
   }
 
-  const time = (iso: string | null) => {
+  const time = (iso: string | null | undefined) => {
     if (!iso) return null;
     const d = new Date(iso);
     return Number.isNaN(d.getTime())
@@ -164,8 +164,10 @@
         disabled={testing}
         aria-busy={testing}
         title={testing ? 'Reading the page…' : undefined}
-        onclick={runTest}>Test</button
+        onclick={runTest}
       >
+        Test
+      </button>
     {/if}
     {#if recipe?.origin === 'local'}
       <button
@@ -174,8 +176,10 @@
         disabled={sharing}
         aria-busy={sharing}
         title={sharing ? 'Reading the page…' : undefined}
-        onclick={shareRecipe}>Share this recipe</button
+        onclick={shareRecipe}
       >
+        Share this recipe
+      </button>
     {/if}
     {#if status?.state === 'none' && !recipe}
       <button class={styles.button} type="button" onclick={() => open(recipeRequestLink(station))}>
@@ -188,10 +192,10 @@
       GitHub is open with your recipe and an excerpt of the page filled in. Submit the form: a bot
       checks the recipe and proposes it for every listener.
       {#if shared.fixture_in_clipboard}
-        <strong
-          >The excerpt is too long for the link: it is in your clipboard, paste it into the Fixture
-          field.</strong
-        >
+        <strong>
+          The excerpt is too long for the link: it is in your clipboard, paste it into the Fixture
+          field.
+        </strong>
       {/if}
       A copy is in {shared.folder}.
     </p>
@@ -205,7 +209,7 @@
   {#if error}<p class={styles.warning} role="alert">{error}</p>{/if}
   <!-- The window's notice stays behind the open sheet: shown here instead. -->
   {#if player.recipeNotice}
-    {@const notice = player.recipeNotice}
+    {const notice = $derived(player.recipeNotice)}
     <p class={notice.ok ? styles.saved : styles.warning} role="status">
       Saved {notice.file}: {notice.message}
     </p>
@@ -227,7 +231,7 @@
           </p>
         {/if}
         {#if test.show}<p><span class={styles.label}>Show</span> {test.show}</p>{/if}
-        {#if test.utc_offset_minutes !== null}
+        {#if test.utc_offset_minutes != null}
           <p><span class={styles.label}>Page time</span> {utc(test.utc_offset_minutes)}</p>
         {/if}
       {/if}

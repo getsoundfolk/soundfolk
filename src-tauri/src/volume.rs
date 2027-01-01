@@ -54,13 +54,11 @@ pub fn constant_volume(db: &Database) -> bool {
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn get_constant_volume(db: State<'_, Database>) -> AppResult<bool> {
     with_db(&db, |db| Ok(db.flag(settings::CONSTANT_VOLUME)?)).await
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn set_constant_volume(
     db: State<'_, Database>,
     audio: State<'_, AudioState>,
@@ -77,7 +75,6 @@ pub async fn set_constant_volume(
 /// Gain *Constant volume* applies to the station playing, dB, rounded; `None` when it is off or
 /// nothing plays.
 #[tauri::command]
-#[specta::specta]
 pub async fn get_level_adjustment(audio: State<'_, AudioState>) -> AppResult<Option<i32>> {
     Ok(audio
         .engine()
@@ -163,14 +160,12 @@ pub fn toggle_mute(app: &AppHandle) {
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn set_volume(app: AppHandle, volume: f32) -> AppResult<()> {
     set_level(&app, volume)
 }
 
 /// Volume saved by `save_volume`, or `None` if the user never moved the slider.
 #[tauri::command]
-#[specta::specta]
 pub async fn get_volume(db: State<'_, Database>) -> AppResult<Option<f32>> {
     let saved = with_db(&db, |db| Ok(db.text(settings::VOLUME)?)).await?;
     let saved = saved.and_then(|v| v.parse::<f32>().ok());
@@ -180,7 +175,6 @@ pub async fn get_volume(db: State<'_, Database>) -> AppResult<Option<f32>> {
 /// Remembers the volume for the next launch. Called once the slider is released, not on every
 /// step of a drag: concurrent commands could otherwise land out of order and keep a stale value.
 #[tauri::command]
-#[specta::specta]
 pub async fn save_volume(db: State<'_, Database>, volume: f32) -> AppResult<()> {
     if !volume.is_finite() {
         return Err("Invalid volume".to_owned().into());
@@ -190,13 +184,11 @@ pub async fn save_volume(db: State<'_, Database>, volume: f32) -> AppResult<()> 
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn get_muted(sound: State<'_, Sound>) -> AppResult<bool> {
     Ok(sound.muted())
 }
 
 #[tauri::command]
-#[specta::specta]
 pub async fn set_muted(app: AppHandle, muted: bool) -> AppResult<()> {
     mute(&app, muted)
 }

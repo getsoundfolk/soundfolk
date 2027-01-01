@@ -103,8 +103,9 @@
           type="button"
           onclick={() =>
             stationNames.rename(station.id, '').catch((e) => (nameError = errorMessage(e)))}
-          >Use its own name</button
         >
+          Use its own name
+        </button>
       {:else}
         Change it to see this station under another name.
       {/if}
@@ -118,9 +119,9 @@
     <dd>
       <div class={styles.logoRow}>
         {#if chosenLogo}<img class={styles.logo} src={chosenLogo} alt="" />{/if}
-        <button class={styles.chip} type="button" onclick={() => logoInput?.click()}
-          >{chosenLogo ? 'Choose another image…' : 'Choose an image…'}</button
-        >
+        <button class={styles.chip} type="button" onclick={() => logoInput?.click()}>
+          {chosenLogo ? 'Choose another image…' : 'Choose an image…'}
+        </button>
         <input
           bind:this={logoInput}
           type="file"
@@ -136,9 +137,9 @@
       <p class={styles.hint}>
         {#if chosenLogo}
           Shown instead of its own logo.
-          <button class={styles.inline} type="button" onclick={() => setLogo(null)}
-            >Use its own logo</button
-          >
+          <button class={styles.inline} type="button" onclick={() => setLogo(null)}>
+            Use its own logo
+          </button>
         {:else}
           An image file of yours, shown instead of its own logo.
         {/if}

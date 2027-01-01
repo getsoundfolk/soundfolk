@@ -87,9 +87,9 @@
   <fieldset class={styles.services}>
     <legend class={styles.servicesLegend}>
       <span class={styles.name}>Your sites</span>
-      <span class={styles.detail}
-        >Any site with a search page, such as your Invidious or PeerTube instance</span
-      >
+      <span class={styles.detail}>
+        Any site with a search page, such as your Invidious or PeerTube instance
+      </span>
     </legend>
     {#if trackServices.custom.length}
       <div class={styles.chips}>
@@ -108,8 +108,10 @@
               type="button"
               aria-label={`Remove ${site.name}`}
               title={site.template}
-              onclick={() => trackServices.remove(site.id)}><Icon name="x" size={14} /></button
+              onclick={() => trackServices.remove(site.id)}
             >
+              <Icon name="x" size={14} />
+            </button>
           </span>
         {/each}
       </div>
@@ -153,9 +155,9 @@
         </div>
       </form>
     {:else if trackServices.custom.length < MAX_CUSTOM}
-      <button class={styles.addSite} type="button" onclick={openForm}
-        ><Icon name="plus" size={14} /> Add a site</button
-      >
+      <button class={styles.addSite} type="button" onclick={openForm}>
+        <Icon name="plus" size={14} /> Add a site
+      </button>
     {:else}
       <p class={styles.hint}>You can add up to {MAX_CUSTOM} sites.</p>
     {/if}
@@ -168,9 +170,9 @@
         : `${trackServices.enabled.length} shown in the menu.`}
     </span>
     {#if !trackServices.isDefault}
-      <button class={styles.link} type="button" onclick={trackServices.reset}
-        >Restore the default list</button
-      >
+      <button class={styles.link} type="button" onclick={trackServices.reset}>
+        Restore the default list
+      </button>
     {/if}
   </p>
 </section>

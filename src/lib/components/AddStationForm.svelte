@@ -53,8 +53,10 @@
     type="submit"
     disabled={pending || url.trim() === '' || name.trim() === ''}
     aria-busy={pending}
-    title={pending ? 'Testing stream…' : undefined}>Add</button
+    title={pending ? 'Testing stream…' : undefined}
   >
+    Add
+  </button>
   <p class={styles.hint}>
     The stream is tested before it is saved. The station stays on this device.
   </p>

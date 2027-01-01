@@ -154,9 +154,9 @@
       <div class={styles.option} data-static="true">
         <span class={styles.text}>
           <span class={styles.name} id="settings-theme">Theme</span>
-          <span class={styles.detail}
-            >System follows the light or dark setting of your desktop.</span
-          >
+          <span class={styles.detail}>
+            System follows the light or dark setting of your desktop.
+          </span>
         </span>
         <div
           class={styles.segmented}
@@ -172,8 +172,10 @@
               role="radio"
               aria-checked={theme === t.id}
               tabindex={theme === t.id ? 0 : -1}
-              onclick={() => changeTheme(t.id)}>{t.label}</button
+              onclick={() => changeTheme(t.id)}
             >
+              {t.label}
+            </button>
           {/each}
         </div>
       </div>
@@ -249,15 +251,18 @@
                   class={styles.link}
                   type="button"
                   disabled={updates.installing}
-                  onclick={installUpdate}>Install and restart</button
+                  onclick={installUpdate}
                 >
+                  Install and restart
+                </button>
               {/if}
               <button
                 class={styles.link}
                 type="button"
                 onclick={() => updates.open().catch((e) => errors.report('settings', e))}
-                >What's new</button
               >
+                What's new
+              </button>
               <button class={styles.link} type="button" onclick={skipUpdate}>Skip</button>
               {#if updates.installing}
                 <p class={styles.hint} role="status">Downloading the new version…</p>
