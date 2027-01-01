@@ -169,13 +169,21 @@ A crate with **no I/O**, so a server daemon or WebAssembly can reuse it: the hos
      saving time breaks), for countries with several; `recipe-check test` checks it against the fixture and
      `recipe-check run` suggests it;
   3. the current inference, as a last resort and to check 1 and 2 on every fetch.
-  This also makes storing the learned offset unnecessary.
+  This also makes storing the learned offset unnecessary. If the page and the time zone disagree, the page wins.
+  Recipes refuse unknown fields, so `timezone` and `delay` must be in schema 1 before any recipe is published.
+* **TODO, provisional offset.** When a page gives only a start time, assume the track started less than about 12
+  minutes ago: that leaves one offset, to confirm at the first change.
+* **TODO, cached pages.** HTTP `Date` is when the page was generated, not when a cache served it: add the `Age`
+  header to it.
 * **TODO, drift.** A page's times are not when the listener hears the track: the station's playout clock can be off,
   and the delay from studio to speaker is often 5–30 s, while the engine assumes a fixed 3 s (`AUDIO_LATENCY`). To
   measure it:
   * on streams that also send ICY titles, compare their changes with the page's times;
   * otherwise, an optional `delay` field in the recipe, measured by the contributor.
-  The time zone does not help here.
+  The time zone does not help here. The engine's own buffer can be measured instead of assumed.
+* **TODO, station announcements.** Some stations send their own name as a title (seen: `RADIO 1 ROCK - ЕДНО РОК
+  РАДИО`), and the history logs it as a track: `journalize_title` only skips a title that is exactly the
+  station's name. Proposed: also skip one whose artist is the station's name.
 * **TODO, unsplit status page titles.** Shoutcast always gives one string (`Artist - Title`), and so does Icecast when
   the source fills in `title` only. `Reporter::web_title` still sets `NowPlaying.track`, with no artist and the whole
   string as title, and `NowPlaying::parsed` takes a `track` as already split. So `tracks::parse` never runs: the
@@ -259,5 +267,17 @@ A crate with **no I/O**, so a server daemon or WebAssembly can reuse it: the hos
   | 224 | 0 | `radioboss.fm` | RadioBOSS hosting |
   | 179 | 2 | `airtime.pro` | Airtime Pro, still running |
   | 54 | 2 | `radiolize.com` | Radiolize, hosted AzuraCast (`s{N}.radiolize.com/radio/{port}/radio.mp3`), already covered by the AzuraCast adapter; counted on 2027-01-01 (99,503 stations) |
-* Detection from the station's homepage, push (SSE / WebSocket).
+* Detection from the station's homepage.
+* **Push.** Proposed design, not final:
+  * An optional `[push]` section in the recipe (`type = "sse"`, `url`). SSE first: it is plain HTTP, one way, and
+    reconnects by itself. WebSocket later, if a station needs it.
+  * An event is **only a trigger**: about 2 s later the page is read again, as usual. Its content is not used, since
+    it can be late (Fréquence 7's push showed the previous track on its own site). Reading titles from the event
+    (`[push.extract]`) can come later.
+  * The 15 s floor between requests stays, and the page is still read every 3–5 minutes in case an event is missed.
+  * Detection: a `Link: rel="mercure"` header, or a hub address in the HTML already fetched (Mercure is a protocol
+    over SSE). A candidate is kept only if its events match title changes. Finding the others takes a real browser,
+    once per station, in the contribution tools, never in the app. `recipe-check push` would test one.
+  * Example, Fréquence 7 (address in the HTML, no `Link` header):
+    `https://mercure.frequence7.net/.well-known/mercure?topic=https%3A%2F%2Fwww.frequence7.net%2Fcurrent-playlist`
 * The element picker.
