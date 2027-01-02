@@ -173,8 +173,9 @@ framework, no third-party script, no analytics, no cookies, the security rules o
   page at build time (§5.4).
 * **Personal station or list:** the name or title from the fragment, as text, never as HTML.
 * **Sender and track** as in the app (§3.3), as text.
-* **Language:** the station page is in the browser's language, English or French. The link says nothing about it, so
-  every link and every badge (§7.1) gets it. The list pages are in English for now.
+* **Language:** the station and list pages are in the browser's language, English or French. The link says nothing
+  about it, so every link and every badge (§7.1) gets it. A published list's title and description stay in the
+  language its curator wrote them in.
 * An invalid fragment says "This link is incomplete" and still offers Get Soundfolk.
 
 ### 5.2 Listen in the page
