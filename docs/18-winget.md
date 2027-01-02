@@ -23,6 +23,14 @@ next versions; without the token, it says so and stops.
 * It runs Komac (pinned by version and checksum), `komac update Soundfolk.Soundfolk --version … --urls … --submit`:
   Komac downloads the installer, writes the three manifests (version, default locale, installer) from it and from
   the GitHub Release, pushes them to the token owner's fork of `winget-pkgs` and opens the pull request.
+* **Before each tag, sync the fork.** Komac starts its branch from Microsoft's latest commit. When Microsoft has
+  changed its workflows since the last sync, GitHub refuses that branch to a token without the `workflow` scope, and
+  the job fails with "does not have the correct permissions to execute `CreateRef`" (as for 0.4.0):
+  ```bash
+  gh repo sync raphaelh/winget-pkgs --branch master
+  ```
+  If the job has already failed, sync, then re-run that job alone. Do not give the token the `workflow` scope
+  instead: it could then change the workflows of every public repository of its owner.
 * What does not change between versions (description, licence, tags, scope `user`) comes from the previous
   manifest in the catalogue: change it there, in the next pull request or by hand.
 * Nothing else to keep in step: the installer's file name (`Soundfolk_<version>_x64-setup.exe`) is the only link
