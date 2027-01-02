@@ -32,6 +32,11 @@ Desktop uses a 100 % pure-Rust stack:
   grow). A small prefetch (16 KiB) keeps start-up fast: Icecast servers send a burst of roughly 30 KiB on connect,
   then deliver at playback speed, so waiting for more would only delay the first sound.
 * **`symphonia`**: modular decoding of MP3, AAC (ADTS & MP4), Ogg/Vorbis, FLAC and WAV, with format auto-detection.
+* **`rusty_aac`**: decodes the AAC packets symphonia extracts (`audio/decoder/aac.rs`). Symphonia only plays the AAC-LC
+  core of HE-AAC (AAC+) streams: half the sample rate, nothing above 11 kHz. Measured on 87 AAC stations (2027-01-02):
+  53 are HE-AAC, and `rusty_aac` decodes all 87 like `ffmpeg` (difference at least 120 dB below the signal). A
+  damaged packet can decode to invalid or huge samples: the adapter drops the former and caps the latter. The crate
+  is young (2026), so its version is pinned. More than two channels are refused.
 * **`rubato`**: high-quality FFT resampling when the stream's sample rate differs from the device's (bypassed when
   they match); channel remapping is done before it.
 * **`cpal`**: low-level output to the sound card. The device's default format is used; the decoder adapts to it, never

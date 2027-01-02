@@ -28,10 +28,13 @@ rusqlite = { version = "0.44", features = ["bundled"] }
 # Desktop audio engine, 100% Rust
 #   stream-download : HTTP network buffer (reqwest re-exported, rustls TLS)
 #   symphonia       : demuxing + decoding MP3 / AAC (ADTS & MP4) / Ogg Vorbis / FLAC / WAV
+#   rusty_aac       : AAC decoding, for the HE-AAC (AAC+) symphonia lacks; young, so pinned: compare it
+#                     with ffmpeg on real streams before an update
 #   cpal            : sound card output (ALSA by default on Linux)
 #   rtrb            : lock-free SPSC ring buffer between decoder and audio callback
 stream-download = { version = "0.25", default-features = false, features = ["reqwest", "reqwest-rustls"] }
 symphonia = { version = "0.6", default-features = false, features = ["mp3", "aac", "isomp4", "ogg", "vorbis", "flac", "wav", "pcm", "id3v2"] }
+rusty_aac = "=2.3.1"
 cpal = "0.18"
 rtrb = "0.4"
 # Same reqwest as stream-download's, with gzip: the shared recipe list and station pages come

@@ -2,7 +2,8 @@
 //! Network → decoding pipeline: runs on a dedicated thread (`audio-decoder`).
 //!
 //! 1. `stream-download` fetches the HTTP stream into a **bounded** in-memory buffer (a live stream is endless).
-//! 2. `symphonia` detects the format (MP3, AAC, Ogg/Vorbis, FLAC...) and decodes to PCM.
+//! 2. `symphonia` detects the format (MP3, AAC, Ogg/Vorbis, FLAC...) and decodes to PCM; AAC is
+//!    decoded by `rusty_aac` ([`aac`]).
 //! 3. [`convert::Converter`] adapts channels and sample rate to the output device.
 //! 4. Samples are pushed into the ring buffer read by the cpal callback.
 //!
@@ -18,6 +19,7 @@
 //! up; on the very first connection, reported at once). Without proof, the player says what it
 //! sees and keeps trying.
 
+mod aac;
 mod convert;
 mod retry;
 mod watchdog;
@@ -393,7 +395,7 @@ fn open_stream(
         )));
     };
     let track_id = track.id;
-    let decoder = symphonia::default::get_codecs()
+    let decoder = aac::codecs()
         .make_audio_decoder(params, &AudioDecoderOptions::default())
         .map_err(|e| End::Failed(Failure::NotAudio(format!("unsupported codec: {e}"))))?;
 
@@ -556,7 +558,7 @@ fn reset_decoder(format: &dyn FormatReader) -> Result<(u32, Box<dyn AudioDecoder
         .as_ref()
         .and_then(|p| p.audio())
         .ok_or("Audio parameters missing")?;
-    let decoder = symphonia::default::get_codecs()
+    let decoder = aac::codecs()
         .make_audio_decoder(params, &AudioDecoderOptions::default())
         .map_err(|e| format!("Unsupported codec: {e}"))?;
     Ok((track.id, decoder))
