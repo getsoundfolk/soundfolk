@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 #
 # Builds the packages of the desktop app:
-#   - Linux: a Debian package (.deb) and an AppImage;
+#   - Linux: a Debian package (.deb), an RPM package (.rpm, Fedora and openSUSE) and an AppImage;
 #   - Windows: an NSIS installer (x64, installs per user, no administrator rights needed);
 #   - macOS: a disk image (.dmg) holding a universal app (Apple Silicon and Intel).
 # They are published together, by a last job that runs only once every build has succeeded:
@@ -121,7 +121,7 @@ jobs:
           fi
 
   linux:
-    name: Build .deb and AppImage
+    name: Build .deb, .rpm and AppImage
     needs: version
     if: needs.version.outputs.skip != 'true'
     # The oldest supported runner: the .deb links against its glibc and WebKitGTK,
@@ -194,11 +194,13 @@ jobs:
         run: |
           npm ci
           # `-- --locked` goes to cargo: it fails rather than update Cargo.lock.
-          npm run tauri -- build --bundles deb,appimage --config "{\"version\": \"$VERSION\"}" -- --locked
+          npm run tauri -- build --bundles deb,rpm,appimage --config "{\"version\": \"$VERSION\"}" -- --locked
           mkdir -p out
-          cp src-tauri/target/release/bundle/deb/*.deb src-tauri/target/release/bundle/appimage/*.AppImage out/
+          cp src-tauri/target/release/bundle/deb/*.deb src-tauri/target/release/bundle/rpm/*.rpm \
+            src-tauri/target/release/bundle/appimage/*.AppImage out/
           ls -l out
           dpkg-deb --info out/*.deb
+          rpm -qp --info --requires out/*.rpm
           # Fails if the AppImage is not a valid one (ELF runtime + squashfs).
           chmod +x out/*.AppImage
           appimages=(out/*.AppImage)
@@ -208,6 +210,7 @@ jobs:
         with:
           subject-path: |
             out/*.deb
+            out/*.rpm
             out/*.AppImage
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -215,6 +218,7 @@ jobs:
           name: soundfolk-linux-${{ needs.version.outputs.version }}
           path: |
             out/*.deb
+            out/*.rpm
             out/*.AppImage
           if-no-files-found: error
 

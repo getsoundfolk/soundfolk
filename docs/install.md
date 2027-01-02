@@ -9,6 +9,7 @@ app is universal (Apple Silicon and Intel).
 | System                 | File                              | Section                                   |
 | ---------------------- | --------------------------------- | ----------------------------------------- |
 | Debian, Ubuntu         | `Soundfolk_<version>_amd64.deb`   | [Debian/Ubuntu](#debianubuntu-deb)        |
+| Fedora, openSUSE       | `Soundfolk-<version>-1.x86_64.rpm` | [Fedora/openSUSE](#fedoraopensuse-rpm)   |
 | Other Linux            | `Soundfolk_<version>_amd64.AppImage` | [Other distributions](#other-distributions-appimage) |
 | Windows 10 or later    | `Soundfolk_<version>_x64-setup.exe` | [Windows](#windows-installer)           |
 | macOS 10.13 or later   | `Soundfolk_<version>_universal.dmg` | [macOS](#macos-disk-image)              |
@@ -26,6 +27,16 @@ From the release after 0.2.3, the package subscribes the system to Soundfolk's A
 come with the system's other updates (Software Updater, `apt upgrade`). Delete
 `/etc/apt/sources.list.d/soundfolk.sources` to stop that; to subscribe before installing, see
 [17-apt-repository.md](17-apt-repository.md) §4.
+
+## Fedora/openSUSE (`.rpm`)
+
+```bash
+sudo dnf install ./Soundfolk-*.x86_64.rpm                             # Fedora
+sudo zypper install --allow-unsigned-rpm ./Soundfolk-*.x86_64.rpm     # openSUSE
+```
+
+The package is not signed, hence the option for zypper. It does not update itself yet: install the next version
+the same way.
 
 ## Other distributions (AppImage)
 

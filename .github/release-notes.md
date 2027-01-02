@@ -3,6 +3,7 @@
 | System                                 | File                                     |
 | -------------------------------------- | ---------------------------------------- |
 | Debian 12+, Ubuntu 22.04+              | `Soundfolk_{{version}}_amd64.deb`        |
+| Fedora, openSUSE                       | `Soundfolk-{{version}}-1.x86_64.rpm`     |
 | Other Linux (glibc 2.35+)              | `Soundfolk_{{version}}_amd64.AppImage`   |
 | Windows 10+                            | `Soundfolk_{{version}}_x64-setup.exe`    |
 | macOS 10.13+ (Apple Silicon and Intel) | `Soundfolk_{{version}}_universal.dmg`    |
