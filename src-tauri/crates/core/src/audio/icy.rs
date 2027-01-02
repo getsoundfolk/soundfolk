@@ -124,6 +124,18 @@ mod tests {
     }
 
     #[test]
+    fn drops_the_byte_order_mark() {
+        assert_eq!(
+            parse_stream_title("StreamTitle='\u{feff}Mika - 30 secondes';".as_bytes()),
+            Some("Mika - 30 secondes".into())
+        );
+        assert_eq!(
+            parse_stream_title("StreamTitle='\u{feff}';".as_bytes()),
+            None
+        );
+    }
+
+    #[test]
     fn decodes_html_references() {
         assert_eq!(
             parse_stream_title(b"StreamTitle='Turzi - Chevauche&#769;e';"),

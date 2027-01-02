@@ -22,7 +22,8 @@ For each playback, the first source that gives a title wins:
    the expected shape; the result is cached per server for the session.
 
 HTML references that some stations leave in their titles (`Chevauche&#769;e`, `&amp;`) are decoded once, whatever the
-source (`soundfolk_nowplaying::decode_references`; on HTML pages, the parser does it).
+source (`soundfolk_nowplaying::decode_references`; on HTML pages, the parser does it). Invisible characters (a byte order mark
+before each title, zero-width spaces) are dropped from every source too; joiners stay, for emoji and some scripts.
 
 `NowPlaying.source` says which one (`icy`, `stream_tags`, `recipe`, `server`). Recipes and status pages are read only
 while the station plays. They can be turned off in ⚙ › Privacy ("Find the track on air on the station's website"):

@@ -3,6 +3,7 @@
 
 use jiff::{civil, SignedDuration, Timestamp};
 
+use crate::references::drop_invisible;
 use crate::{decode_references, Start};
 
 /// Text as a source sends it: HTML references decoded, then [`collapse`].
@@ -10,8 +11,10 @@ pub(crate) fn clean_text(text: &str) -> Option<String> {
     collapse(&decode_references(text))
 }
 
-/// Collapses whitespace; `None` when nothing is left. For text already decoded.
+/// Collapses whitespace and drops invisible characters; `None` when nothing is left. For text already decoded.
 pub(crate) fn collapse(text: &str) -> Option<String> {
+    let mut text = text.to_owned();
+    drop_invisible(&mut text);
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
     (!text.is_empty()).then_some(text)
 }
@@ -137,5 +140,8 @@ mod tests {
             Some("BLACK RAINBOWS".into())
         );
         assert_eq!(clean_text(" \n "), None);
+        // HTML pages come decoded: they only go through `collapse`.
+        assert_eq!(collapse("\u{feff} Moby ").as_deref(), Some("Moby"));
+        assert_eq!(collapse("\u{feff}"), None);
     }
 }
