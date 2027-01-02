@@ -4,8 +4,8 @@
 
 [files]
 # Station lists measured from the outside, and pages captured from station sites for the recipe
-# tests: text as the stations write it. Country codes are no words either.
-extend-exclude = ["*.tsv", "src-tauri/recipes/fixtures/", "src-blitz/src/ui/countries.rs"]
+# tests: text as the stations write it. Country codes and keys are no words either.
+extend-exclude = ["*.tsv", "*.asc", "src-tauri/recipes/fixtures/", "src-blitz/src/ui/countries.rs"]
 
 [default.extend-words]
 # Fréquence 7, a French station (recipes/stations/frequence7.toml)

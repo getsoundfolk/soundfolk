@@ -98,7 +98,13 @@
       },
       "rpm": {
         "depends": ["libasound.so.2()(64bit)", "xdg-utils"],
-        "recommends": ["pipewire-alsa"]
+        "recommends": ["pipewire-alsa"],
+        "files": {
+          "/usr/share/soundfolk/rpm/soundfolk-archive-key.asc": "packaging/rpm/soundfolk-archive-key.asc",
+          "/usr/share/soundfolk/rpm/soundfolk.repo": "packaging/rpm/soundfolk.repo"
+        },
+        "postInstallScript": "packaging/rpm/postinst.sh",
+        "postRemoveScript": "packaging/rpm/postrm.sh"
       }
     }
   }

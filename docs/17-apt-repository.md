@@ -64,6 +64,9 @@ Done by hand by a maintainer: the private keys never pass through anyone else.
 * The repository `getsoundfolk/apt`, Pages from `main`, and its deploy key "soundfolk release" with write access
   (the organisation allows deploy keys for this).
 
+The same key signs the RPM repository ([20](20-rpm-repository.md)), from the same environment: whatever changes here
+changes there, starting with its copy of the public key (20 §5).
+
 **Making them again**, in a terminal (GnuPG asks for passphrases), from the repository's root:
 ```bash
 export GPG_TTY=$(tty) GNUPGHOME="$(mktemp -d)"

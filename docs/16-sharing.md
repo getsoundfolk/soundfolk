@@ -326,8 +326,8 @@ A friend convinced by a link has to install Soundfolk without hunting for a `.de
 derivatives have the APT repository (17). For the other Linux systems, in this order:
 1. **AUR** (Arch, Manjaro, EndeavourOS, CachyOS): `soundfolk-bin`, the program of the release's `.deb`. Its
    `PKGBUILD` is in `src-tauri/packaging/aur/`; not submitted yet.
-2. **RPM** (Fedora, openSUSE): an `.rpm` in each release, then a DNF repository of our own, like the APT one, so
-   that it updates itself. The package is set up in `tauri.conf.json` (`npm run tauri -- build --bundles rpm`).
+2. **RPM** (Fedora, openSUSE): an `.rpm` in each release, and a repository of our own, like the APT one, so that it
+   updates itself (20). The package is set up in `tauri.conf.json` (`npm run tauri -- build --bundles rpm`).
    Packages are named differently on the two, so it asks for libraries (`libasound.so.2()(64bit)`) where it can:
    test both after a change.
 3. **nixpkgs** (NixOS), if listeners ask for it.

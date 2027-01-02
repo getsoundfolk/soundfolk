@@ -1,0 +1,10 @@
+# Added by the soundfolk package. Delete this file to stop updates from it: the package will not
+# put it back.
+[soundfolk]
+name=Soundfolk
+baseurl=https://getsoundfolk.github.io/rpm
+enabled=1
+autorefresh=1
+gpgcheck=1
+repo_gpgcheck=1
+gpgkey=file:///usr/share/soundfolk/rpm/soundfolk-archive-key.asc

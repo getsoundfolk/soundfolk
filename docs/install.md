@@ -35,8 +35,10 @@ sudo dnf install ./Soundfolk-*.x86_64.rpm                             # Fedora
 sudo zypper install --allow-unsigned-rpm ./Soundfolk-*.x86_64.rpm     # openSUSE
 ```
 
-The package is not signed, hence the option for zypper. It does not update itself yet: install the next version
-the same way.
+The downloaded package is not signed, hence the option for zypper. It subscribes the system to Soundfolk's RPM
+repository, whose packages are: new versions then come with the system's other updates. Delete `soundfolk.repo`
+(in `/etc/yum.repos.d/` or `/etc/zypp/repos.d/`) to stop that; to subscribe before installing, see
+[20-rpm-repository.md](20-rpm-repository.md) §4.
 
 ## Other distributions (AppImage)
 
@@ -79,8 +81,8 @@ Later launches and updates open it directly. From a terminal, `xattr -dr com.app
 
 ## Updates
 
-The `.deb` is updated by the system (above). On Windows, macOS and from an AppImage, Soundfolk checks once a day
-for a new version and offers **Install and restart** in ⚙; it can be turned off in ⚙ › Privacy
+The `.deb` and the `.rpm` are updated by the system (above). On Windows, macOS and from an AppImage, Soundfolk
+checks once a day for a new version and offers **Install and restart** in ⚙; it can be turned off in ⚙ › Privacy
 ([19-in-app-updates.md](19-in-app-updates.md)).
 
 ## Checking a package

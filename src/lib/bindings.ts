@@ -529,8 +529,8 @@ export type Release = {
 	/**  Its release page, where the packages are. */
 	url: string,
 	/**
-	 *  This system gets new versions from Soundfolk's APT repository: its software updater
-	 *  installs this one (docs/17-apt-repository.md). Decided by the app: a value in
+	 *  This system gets new versions from Soundfolk's APT or RPM repository: its software updater
+	 *  installs this one (docs/17-apt-repository.md, docs/20-rpm-repository.md). Decided by the app: a value in
 	 *  `latest.json` is replaced ([`Updates::available`]).
 	 */
 	through_apt?: boolean,

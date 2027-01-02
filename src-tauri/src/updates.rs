@@ -46,8 +46,8 @@ pub struct Release {
     pub version: String,
     /// Its release page, where the packages are.
     pub url: String,
-    /// This system gets new versions from Soundfolk's APT repository: its software updater
-    /// installs this one (docs/17-apt-repository.md). Decided by the app: a value in
+    /// This system gets new versions from Soundfolk's APT or RPM repository: its software updater
+    /// installs this one (docs/17-apt-repository.md, docs/20-rpm-repository.md). Decided by the app: a value in
     /// `latest.json` is replaced ([`Updates::available`]).
     #[serde(default)]
     pub through_apt: bool,
@@ -103,20 +103,33 @@ fn package_entry_for(os: &str, arch: &str, kind: &str) -> Option<String> {
     Some(format!("{os}-{arch}-{kind}"))
 }
 
-/// The source the soundfolk package adds (`packaging/apt/postinst.sh`).
+/// The sources the soundfolk package adds, as paths under the root: the `.deb`
+/// (`packaging/apt/postinst.sh`), then the `.rpm` on Fedora and on openSUSE
+/// (`packaging/rpm/postinst.sh`).
 #[cfg(target_os = "linux")]
-const APT_SOURCE: &str = "/etc/apt/sources.list.d/soundfolk.sources";
+const SOURCES: [&str; 3] = [
+    "etc/apt/sources.list.d/soundfolk.sources",
+    "etc/yum.repos.d/soundfolk.repo",
+    "etc/zypp/repos.d/soundfolk.repo",
+];
 
-/// Whether this system is subscribed to Soundfolk's APT repository. Blocking (reads the disk).
+/// Whether this system is subscribed to Soundfolk's APT or RPM repository. Blocking (reads the
+/// disk).
 fn through_apt() -> bool {
     #[cfg(target_os = "linux")]
     {
-        std::path::Path::new(APT_SOURCE).exists()
+        subscribed(std::path::Path::new("/"))
     }
     #[cfg(not(target_os = "linux"))]
     {
         false
     }
+}
+
+/// [`through_apt`], for the system whose files are under `root`.
+#[cfg(target_os = "linux")]
+fn subscribed(root: &std::path::Path) -> bool {
+    SOURCES.iter().any(|source| root.join(source).exists())
 }
 
 fn parse(text: &str) -> Result<Latest, String> {
@@ -434,6 +447,24 @@ mod tests {
         let shown = updates.available(&db).unwrap().unwrap();
         assert!(!shown.installable);
         assert_eq!(shown.through_apt, through_apt());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn subscribed_through_the_deb_or_the_rpm() {
+        let root = std::env::temp_dir().join(format!("soundfolk-sources-{}", std::process::id()));
+        for source in [
+            "etc/apt/sources.list.d/soundfolk.sources",
+            "etc/yum.repos.d/soundfolk.repo",
+            "etc/zypp/repos.d/soundfolk.repo",
+        ] {
+            let file = root.join(source);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            assert!(!subscribed(&root), "before {source}");
+            std::fs::write(&file, "").unwrap();
+            assert!(subscribed(&root), "{source}");
+            std::fs::remove_dir_all(&root).unwrap();
+        }
     }
 
     #[test]
