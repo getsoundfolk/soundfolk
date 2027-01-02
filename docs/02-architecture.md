@@ -83,6 +83,8 @@ Soundfolk strictly decouples the user interface, the performance-critical logic 
   (`src-tauri/src/mini.rs`). `ui/kept.rs` holds the tab, the open list and the search while the main window is away. Its
   corners are square, since the software renderer draws opaque windows only, and the first corner it opens in may be
   under a panel, since winit does not tell the work area. Wayland lets no app place its window nor keep it on top.
+  Nor does it say that a window is minimized, or let the app bring it back: a second launch opens the window again,
+  unless it has the focus, and the icon takes two clicks (one closes the window, one opens it again).
 
 ### Backend (Rust & Tauri v2)
 * **Performance & safety:** memory management and intensive I/O without a garbage collector.

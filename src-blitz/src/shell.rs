@@ -17,7 +17,7 @@ use dioxus_native::{
     DioxusDocument, DioxusNativeApplication, DioxusNativeWindowRenderer, RendererOptions,
 };
 use soundfolk_core::app::App;
-use soundfolk_core::tray;
+use soundfolk_core::{share, tray};
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event::{StartCause, WindowEvent};
@@ -36,6 +36,8 @@ pub enum Request {
     Open(Which),
     /// Opens the main window, unless one is up: nothing else leads back to the app.
     Keep,
+    /// The app was launched again, with this link or none.
+    Launched(Option<String>),
     /// Hides the window that is up, or shows the last one.
     Toggle,
     /// The size of the mini player.
@@ -122,9 +124,13 @@ impl Up {
         self.window().is_some_and(|window| window.id() == id)
     }
 
+    /// `None`: Wayland does not tell.
+    fn is_minimized(&self) -> Option<bool> {
+        self.window().and_then(|window| window.is_minimized())
+    }
+
     fn minimized(&self) -> bool {
-        // Wayland does not tell.
-        self.window().and_then(|window| window.is_minimized()) == Some(true)
+        self.is_minimized() == Some(true)
     }
 
     fn reveal(&self) {
@@ -137,13 +143,34 @@ impl Up {
     }
 }
 
+/// Where a window was, which Wayland does not tell, and its size.
+type Geometry = (Option<PhysicalPosition<i32>>, PhysicalSize<u32>);
+
+fn main_attributes(left: Option<Geometry>) -> WindowAttributes {
+    let attributes = WindowAttributes::default().with_title("Soundfolk (Blitz)");
+    let Some((position, size)) = left else {
+        return attributes.with_surface_size(LogicalSize::new(480.0, 720.0));
+    };
+    let attributes = attributes.with_surface_size(size);
+    match position {
+        Some(position) => attributes.with_position(position),
+        None => attributes,
+    }
+}
+
+/// Whether bringing a window back takes a new one: it may be minimized or covered, and nothing says
+/// so nor undoes it (Wayland).
+fn opens_again(minimized: Option<bool>, focused: bool) -> bool {
+    minimized.is_none() && !focused
+}
+
 struct Running {
     app: App,
     pages: Pages,
     window: Option<Up>,
     last: Windows,
     /// Where the main window was when it was closed.
-    geometry: Option<(PhysicalPosition<i32>, PhysicalSize<u32>)>,
+    geometry: Option<Geometry>,
     requests: Receiver<Request>,
     wake: EventLoopProxy,
     first: Option<Which>,
@@ -159,14 +186,18 @@ impl Running {
             Which::Mini => true,
             Which::Last => self.last.mini,
         };
-        if let Some(up) = self.window.as_ref().filter(|up| up.mini == mini) {
+        let focused = self.state.focused.load(Ordering::Relaxed);
+        if let Some(up) = self.window.as_ref().filter(|up| up.mini == mini)
+            && !opens_again(up.is_minimized(), focused)
+        {
             up.reveal();
             return self.shown(true);
         }
+        self.leave(false);
         let attributes = if mini {
             self.mini_attributes(event_loop)
         } else {
-            self.main_attributes()
+            main_attributes(self.geometry)
         };
         let draw = if mini {
             self.pages.mini
@@ -180,7 +211,6 @@ impl Running {
             window.set_window_level(WindowLevel::AlwaysOnTop);
         }
         up.reveal();
-        self.leave(false);
         self.window = Some(up);
         give_back();
         self.state.mini.store(mini, Ordering::Relaxed);
@@ -188,14 +218,6 @@ impl Running {
         if self.last.mini != mini {
             self.last.mini = mini;
             player().save_last_window(mini);
-        }
-    }
-
-    fn main_attributes(&self) -> WindowAttributes {
-        let attributes = WindowAttributes::default().with_title("Soundfolk (Blitz)");
-        match self.geometry {
-            Some((position, size)) => attributes.with_position(position).with_surface_size(size),
-            None => attributes.with_surface_size(LogicalSize::new(480.0, 720.0)),
         }
     }
 
@@ -272,15 +294,12 @@ impl Running {
     fn leave(&mut self, quitting: bool) {
         let Some(up) = &self.window else { return };
         let Some(window) = up.window() else { return };
-        // Wayland does not tell.
-        let Ok(position) = window.outer_position() else {
-            return;
-        };
-        if up.mini {
+        let position = window.outer_position().ok();
+        if !up.mini {
+            self.geometry = Some((position, window.surface_size()));
+        } else if let Some(position) = position {
             self.last.position = Some(position);
             player().save_mini_position(position, quitting);
-        } else {
-            self.geometry = Some((position, window.surface_size()));
         }
     }
 
@@ -363,6 +382,11 @@ impl ApplicationHandler for Running {
                 Request::Keep => self.open(event_loop, Which::Main),
                 Request::Toggle => self.open(event_loop, Which::Last),
                 Request::Open(which) => self.open(event_loop, which),
+                Request::Launched(link) => {
+                    // At once with the window: the page it may replace would take the link.
+                    let opened = link.is_some_and(|link| share::opened(&self.app, &link));
+                    self.open(event_loop, if opened { Which::Main } else { Which::Last });
+                }
                 Request::Compact(compact) => self.set_compact(event_loop, compact),
                 Request::Quit => {
                     self.leave(true);
@@ -484,5 +508,34 @@ impl Shell {
             modifiers: ModifiersState::empty(),
         })?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use winit::dpi::{Position, Size};
+
+    use super::*;
+
+    #[test]
+    fn a_window_that_may_be_out_of_sight_is_opened_again() {
+        // Wayland: nothing to do for the one in use.
+        assert!(opens_again(None, false));
+        assert!(!opens_again(None, true));
+        // X11 tells, and brings it back.
+        assert!(!opens_again(Some(true), false));
+        assert!(!opens_again(Some(false), false));
+    }
+
+    #[test]
+    fn the_main_window_comes_back_as_it_was() {
+        let (at, size) = (PhysicalPosition::new(300, 40), PhysicalSize::new(620, 700));
+        let back = main_attributes(Some((Some(at), size)));
+        assert_eq!(back.position, Some(Position::Physical(at)));
+        assert_eq!(back.surface_size, Some(Size::Physical(size)));
+        // Wayland: the size alone.
+        let back = main_attributes(Some((None, size)));
+        assert_eq!(back.position, None);
+        assert_eq!(back.surface_size, Some(Size::Physical(size)));
     }
 }

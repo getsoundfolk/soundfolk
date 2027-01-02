@@ -61,12 +61,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     if let Some(link) = link {
         share::opened(&app, &link);
     }
-    let launched = app.clone();
-    instance.listen(move |link| {
-        let opened = link.is_some_and(|link| share::opened(&launched, &link));
-        let which = if opened { Which::Main } else { Which::Last };
-        requests.send(Request::Open(which));
-    });
+    instance.listen(move |link| requests.send(Request::Launched(link)));
     shell.run(&app)?;
     startup::end(&app);
     Ok(())
