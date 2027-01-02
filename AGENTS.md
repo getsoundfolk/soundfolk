@@ -15,6 +15,7 @@ are in English.
   `cargo clippy --manifest-path src-tauri/Cargo.toml --workspace --all-targets --all-features -- -D warnings`,
   `git ls-files -z | xargs -0 npx prettier --check --ignore-unknown`, `rustfmt --edition 2024 --check <files>`
 - Typecheck: `npm run check`
+- Unused Rust dependencies, after moving or removing code: `(cd src-tauri && cargo machete)`
 - Blitz app, after a change in `src-blitz/`, in the core's public API, or in the CSS it takes from `src/`
   (`src-blitz/build.rs`): `cargo clippy` and `cargo test` with `--manifest-path src-blitz/Cargo.toml`
 
@@ -58,6 +59,7 @@ Some are checked by tools (in brackets); the others depend on you.
 ```bash
 cargo clippy --manifest-path src-tauri/Cargo.toml --workspace --all-targets --all-features -- -D warnings
 cargo test --manifest-path src-tauri/Cargo.toml --workspace --all-features
+(cd src-tauri && cargo machete)
 npm run check && npm run lint && npm test && .github/scripts/check-file-sizes.sh
 git ls-files -z | xargs -0 npx prettier --check --ignore-unknown
 ```
