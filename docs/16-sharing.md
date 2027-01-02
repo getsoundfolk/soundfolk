@@ -173,6 +173,8 @@ framework, no third-party script, no analytics, no cookies, the security rules o
   page at build time (§5.4).
 * **Personal station or list:** the name or title from the fragment, as text, never as HTML.
 * **Sender and track** as in the app (§3.3), as text.
+* **Language:** the station page is in the browser's language, English or French. The link says nothing about it, so
+  every link and every badge (§7.1) gets it. The list pages are in English for now.
 * An invalid fragment says "This link is incomplete" and still offers Get Soundfolk.
 
 ### 5.2 Listen in the page
@@ -308,10 +310,11 @@ A changed page could hand out a fake download.
 Sharing between friends only spreads as far as the friends can install the app, and stations reach more people
 than any listener.
 
-### 7.1 "Listen on Soundfolk" for stations
+### 7.1 "Listen with Soundfolk" for stations
 A button that stations put on their website, linking to their station link (§2.2). Stations have audiences of their
 own, and the donation links (13) make them allies: Soundfolk sends listeners and money their way.
-* An SVG badge in a few sizes and both themes, and the HTML to paste, on a page of the site (`/stations/`).
+* An SVG badge, light and dark, in English and French, and the HTML to paste, on a page of the site (`/badge/`,
+  `/badge/fr/`): the station finds itself in Radio-Browser, picks a badge and copies the HTML.
 * Offered to the stations of soundfolk-stations when their donation link is added (13 §2), never by unsolicited
   mail.
 * The link is an ordinary station link: nothing to build in the app.
