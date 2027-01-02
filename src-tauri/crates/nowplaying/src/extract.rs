@@ -10,7 +10,7 @@ use serde_json::Value;
 
 use crate::recipe::{Extract, Fields, Recipe};
 use crate::value::{
-    clean_text, duration_from_secs, parse_duration, parse_start, start_from_number,
+    clean_text, collapse, duration_from_secs, parse_duration, parse_start, start_from_number,
 };
 use crate::{clock, ExtractError, RawTrack, Snapshot, Start};
 use jiff::SignedDuration;
@@ -60,7 +60,7 @@ fn split(track: &mut RawTrack, separator: &str) {
         .title
         .as_deref()
         .and_then(|text| text.split_once(separator))
-        .and_then(|(artist, title)| Some((clean_text(artist)?, clean_text(title)?)));
+        .and_then(|(artist, title)| Some((collapse(artist)?, collapse(title)?)));
     if let Some((artist, title)) = parts {
         track.artist = Some(artist);
         track.title = Some(title);
@@ -168,15 +168,16 @@ impl HtmlField {
         })
     }
 
-    /// First value found under `scope` (the scope itself when there is no selector).
+    /// First value found under `scope` (the scope itself when there is no selector). The HTML parser
+    /// already decoded its references.
     fn value(&self, scope: ElementRef<'_>) -> Option<String> {
         let element = match &self.selector {
             Some(selector) => scope.select(selector).next()?,
             None => scope,
         };
         match &self.attribute {
-            Some(name) => element.value().attr(name).and_then(clean_text),
-            None => clean_text(&element.text().collect::<String>()),
+            Some(name) => element.value().attr(name).and_then(collapse),
+            None => collapse(&element.text().collect::<String>()),
         }
     }
 }
@@ -687,5 +688,47 @@ next = "next"
         assert_eq!(duration("00:03:00"), Some(SignedDuration::from_secs(300)));
         // Just before the start: not a track of almost a day.
         assert_eq!(duration("23:57:58"), None);
+    }
+
+    #[test]
+    fn json_and_text_decode_html_references_once() {
+        let fields = Fields {
+            artist: Some("artist".into()),
+            title: Some("title".into()),
+            ..Fields::default()
+        };
+        let page = r#"{"artist": "Simon &amp; Garfunkel", "title": "A &amp;lt; B"}"#;
+        let current = extract(&Extract::Json(fields), page)
+            .unwrap()
+            .current
+            .unwrap();
+        assert_eq!(current.artist.as_deref(), Some("Simon & Garfunkel"));
+        assert_eq!(current.title.as_deref(), Some("A &lt; B"));
+
+        let pattern = Pattern {
+            pattern: "now: (?P<text>.+)".into(),
+        };
+        let current = extract(
+            &Extract::Text(pattern),
+            "now: Guns N&#039; Roses - Patience",
+        )
+        .unwrap()
+        .current
+        .unwrap();
+        assert_eq!(current.title.as_deref(), Some("Guns N' Roses - Patience"));
+    }
+
+    /// The HTML parser already decoded the page: what is left is the title's own text.
+    #[test]
+    fn html_is_not_decoded_twice() {
+        let fields = Fields {
+            title: Some("p".into()),
+            ..Fields::default()
+        };
+        let current = extract(&Extract::Html(fields), "<p>Writing &amp;amp; in HTML</p>")
+            .unwrap()
+            .current
+            .unwrap();
+        assert_eq!(current.title.as_deref(), Some("Writing &amp; in HTML"));
     }
 }

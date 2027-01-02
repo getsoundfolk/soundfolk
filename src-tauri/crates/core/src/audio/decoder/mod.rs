@@ -31,6 +31,7 @@ use std::time::Duration;
 use reqwest::header::{HeaderMap, HeaderValue};
 use reqwest::{Client, Url};
 use rtrb::Producer;
+use soundfolk_nowplaying::decode_references;
 use stream_download::http::HttpStream;
 use stream_download::storage::bounded::BoundedStorageProvider;
 use stream_download::storage::memory::MemoryStorageProvider;
@@ -279,10 +280,7 @@ fn open_stream(
             .header("icy-metaint")
             .and_then(|v| v.trim().parse::<usize>().ok())
             .filter(|&n| n > 0);
-        let station = http
-            .header("icy-name")
-            .map(|n| n.trim().to_owned())
-            .filter(|n| !n.is_empty());
+        let station = http.header("icy-name").and_then(clean);
         let server = http
             .header("server")
             .map(|s| s.trim().to_owned())
@@ -591,7 +589,9 @@ fn title_from_tags(revision: &MetadataRevision) -> Option<(Option<String>, Strin
     Some((artist, title?))
 }
 
+/// A tag or header, trimmed, with its HTML references decoded; `None` when empty.
 fn clean(text: &str) -> Option<String> {
+    let text = decode_references(text);
     let text = text.trim();
     (!text.is_empty()).then(|| text.to_owned())
 }
@@ -645,5 +645,11 @@ mod tests {
         thread::sleep(Duration::from_millis(50));
         stop.cancel();
         assert!(!pushing.join().unwrap());
+    }
+
+    #[test]
+    fn tags_and_station_names_are_decoded_and_trimmed() {
+        assert_eq!(clean(" Rock &amp; Folk "), Some("Rock & Folk".into()));
+        assert_eq!(clean("  "), None);
     }
 }

@@ -22,10 +22,12 @@ pub mod clock;
 pub mod extract;
 pub mod fixture;
 pub mod recipe;
+mod references;
 pub mod tracker;
 mod value;
 
 pub use jiff::{civil::Time, SignedDuration, Timestamp};
+pub use references::decode_references;
 
 /// When a track starts, as a source gives it.
 #[derive(Debug, Clone, Copy, PartialEq)]

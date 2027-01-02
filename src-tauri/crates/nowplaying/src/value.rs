@@ -3,10 +3,15 @@
 
 use jiff::{civil, SignedDuration, Timestamp};
 
-use crate::Start;
+use crate::{decode_references, Start};
 
-/// Collapses whitespace; `None` when nothing is left.
+/// Text as a source sends it: HTML references decoded, then [`collapse`].
 pub(crate) fn clean_text(text: &str) -> Option<String> {
+    collapse(&decode_references(text))
+}
+
+/// Collapses whitespace; `None` when nothing is left. For text already decoded.
+pub(crate) fn collapse(text: &str) -> Option<String> {
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
     (!text.is_empty()).then_some(text)
 }

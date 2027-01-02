@@ -23,6 +23,8 @@ scraper = { version = "0.29", default-features = false, features = ["errors"] }
 regex-lite = "0.1"
 jiff = { version = "1.0", default-features = false, features = ["std"] }
 fastrand = "2"
+# Accents sent apart from their letter
+unicode-normalization = "0.1"
 ureq = { version = "3", optional = true }
 
 [[bin]]

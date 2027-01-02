@@ -21,6 +21,9 @@ For each playback, the first source that gives a title wins:
    start, length, cover, the next track, and the live DJ as the show. The adapter is used only if the document has
    the expected shape; the result is cached per server for the session.
 
+HTML references that some stations leave in their titles (`Chevauche&#769;e`, `&amp;`) are decoded once, whatever the
+source (`soundfolk_nowplaying::decode_references`; on HTML pages, the parser does it).
+
 `NowPlaying.source` says which one (`icy`, `stream_tags`, `recipe`, `server`). Recipes and status pages are read only
 while the station plays. They can be turned off in ⚙ › Privacy ("Find the track on air on the station's website"):
 the station's site sees the listener's IP address.

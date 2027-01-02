@@ -9,6 +9,8 @@
 use std::io::{self, Read};
 use std::sync::Arc;
 
+use soundfolk_nowplaying::decode_references;
+
 pub type TitleCallback = Arc<dyn Fn(String) + Send + Sync>;
 
 pub struct IcyReader<R> {
@@ -78,7 +80,8 @@ fn parse_stream_title(block: &[u8]) -> Option<String> {
     let rest = &text[text.find(KEY)? + KEY.len()..];
     // A title may contain an apostrophe: the real terminator is `';`.
     let end = rest.find("';").or_else(|| rest.rfind('\''))?;
-    let title = rest[..end].trim();
+    let title = decode_references(&rest[..end]);
+    let title = title.trim();
     (!title.is_empty()).then(|| title.to_owned())
 }
 
@@ -117,6 +120,14 @@ mod tests {
         assert_eq!(
             parse_stream_title(b"StreamTitle='Beyonc\xe9';"),
             Some("Beyonc\u{e9}".into())
+        );
+    }
+
+    #[test]
+    fn decodes_html_references() {
+        assert_eq!(
+            parse_stream_title(b"StreamTitle='Turzi - Chevauche&#769;e';"),
+            Some("Turzi - Chevauch\u{e9}e".into())
         );
     }
 

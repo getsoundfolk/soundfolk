@@ -16,7 +16,7 @@ use serde_json::Value;
 use jiff::SignedDuration;
 
 use crate::value::{clean_text, start_from_number};
-use crate::{ExtractError, RawTrack, Snapshot};
+use crate::{decode_references, ExtractError, RawTrack, Snapshot};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Adapter {
@@ -330,7 +330,7 @@ fn azuracast_details(
 }
 
 /// Whether an API track is the one the stream announced (AzuraCast writes its `text`, or
-/// `Artist - Title`, as the ICY title).
+/// `Artist - Title`, as the ICY title, which comes decoded).
 fn azuracast_is(item: &Value, heard: &str) -> bool {
     let Some(song) = item.get("song") else {
         return false;
@@ -338,7 +338,7 @@ fn azuracast_is(item: &Value, heard: &str) -> bool {
     let text = |key: &str| {
         song.get(key)
             .and_then(Value::as_str)
-            .map(normalized)
+            .map(|t| normalized(&decode_references(t)))
             .unwrap_or_default()
     };
     let (artist, title) = (text("artist"), text("title"));
@@ -773,5 +773,27 @@ mod tests {
         assert_eq!(port_of("https://user:pw@radio.example.org/hd.aac"), None);
         assert_eq!(port_of("http://[::1]:8010/x"), Some(8010));
         assert_eq!(port_of("http://[::1]/x"), None);
+    }
+
+    #[test]
+    fn titles_escaped_for_html_are_decoded() {
+        let page = r#"{"icestats":{"source":{"listenurl":"http://x/live",
+            "title":"Turzi - Chevauche&#769;e"}}}"#;
+        let track = icecast_title("https://x/live", page).unwrap().unwrap();
+        assert_eq!(track.title.as_deref(), Some("Turzi - Chevauch\u{e9}e"));
+
+        let track = shoutcast_v2_title(r#"{"songtitle":"Simon &amp; Garfunkel - America"}"#);
+        assert_eq!(
+            track.unwrap().unwrap().title.as_deref(),
+            Some("Simon & Garfunkel - America")
+        );
+    }
+
+    /// The stream's title comes decoded: the API's must be compared decoded too.
+    #[test]
+    fn azuracast_recognizes_a_title_escaped_for_html() {
+        let item = serde_json::json!({"song": {
+            "text": "Turzi - Chevauche&#769;e", "artist": "Turzi", "title": "Chevauche&#769;e"}});
+        assert!(azuracast_is(&item, &normalized("Turzi - Chevauch\u{e9}e")));
     }
 }

@@ -26,7 +26,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::tracker::Policy;
-use crate::value::clean_text;
+use crate::value::collapse;
 use crate::SignedDuration;
 
 /// The newest recipe format version this crate reads (older ones are read too). Recipes declaring
@@ -454,8 +454,8 @@ impl Recipe {
             .iter()
             .filter_map(|dash| Some((text.rfind(dash)?, *dash)))
             .max_by_key(|(at, _)| *at)?;
-        let title = clean_text(&text[..at])?;
-        let artist = clean_text(&text[at + dash.len()..])?;
+        let title = collapse(&text[..at])?;
+        let artist = collapse(&text[at + dash.len()..])?;
         Some((artist, title))
     }
 
