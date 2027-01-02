@@ -181,6 +181,15 @@ impl LogoCache {
         self.fetch_unchecked(url, max).await
     }
 
+    /// An image as a `data:` address, downloaded unless it is one already.
+    pub async fn inline(&self, url: &str, max: usize) -> Result<String, String> {
+        if url.starts_with("data:") {
+            return Ok(url.to_owned());
+        }
+        let (bytes, _, media_type) = self.download(url, max).await?;
+        Ok(logo_of(&bytes, media_type, None).inline)
+    }
+
     /// [`LogoCache::download`] once the address is checked.
     async fn fetch_unchecked(
         &self,
@@ -318,6 +327,18 @@ mod tests {
         assert_eq!(format_of(b"<!DOCTYPE html><html>404</html>"), None);
         assert_eq!(format_of(b"<?xml version=\"1.0\"?><error/>"), None);
         assert_eq!(format_of(b""), None);
+    }
+
+    #[tokio::test]
+    async fn an_image_is_given_inline() {
+        let cache = LogoCache::new(None);
+        let inline = logo_of(b"GIF89a", "image/gif", None).inline;
+        // A logo already is: nothing to download.
+        assert_eq!(cache.inline(&inline, MAX_BYTES).await, Ok(inline.clone()));
+        assert_eq!(
+            cache.inline("http://127.0.0.1/a.png", MAX_BYTES).await,
+            Err(public_net::LOCAL_NETWORK.to_owned())
+        );
     }
 
     #[tokio::test]

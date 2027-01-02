@@ -166,8 +166,9 @@ listening stats must be crossed with the sessions.
   favorites, search, history, themes, icon and media keys. 45 MB window open, 41 closed again
   (`docs/02-architecture.md` §6).
 - [ ] Decide what the Blitz app becomes. Before it could be published: a screen reader that can use it, and
-  stable releases of Dioxus Native and Blitz. Missing next to the Tauri app: covers, curated lists, stats, mini player,
-  sharing, personal stations, most settings, updates, and a try on Windows and macOS.
+  stable releases of Dioxus Native and Blitz. Missing next to the Tauri app:
+  choosing the logo of a station, links dropped on the window, registering `soundfolk://`, ICO and BMP logos, updates,
+  and a try on Windows and macOS.
 
 **UI pattern to reuse**: ordered sources (drag to reorder, a switch each, a type badge, "a disabled source is never
 queried") — for "Find this track on" or recipe sources. If lyrics come one day, LRCLIB plain text is enough (no

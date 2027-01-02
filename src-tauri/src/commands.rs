@@ -14,7 +14,7 @@ pub mod sound;
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
-use crate::audio::{self, AudioEngine, NowPlaying, PlayerState};
+use crate::audio::{AudioEngine, NowPlaying, PlayerState};
 use crate::catalog::{surprise, SearchPage, SearchQuery, Station};
 use crate::covers::{self, Cover, CoverSource};
 use crate::db::{
@@ -29,6 +29,7 @@ use crate::recipes;
 use crate::state::{blocking, with_db};
 use crate::track_services::{self, CustomService};
 use crate::App;
+use soundfolk_core::stations;
 
 // ── Audio ────────────────────────────────────────────────────────────────────
 
@@ -170,7 +171,7 @@ pub async fn test_recipe(
 }
 
 /// Opens the station's recipe in the user's editor, as a local file (see
-/// [`recipes::file_to_edit`]). Returns the file's path.
+/// `WebTitles::file_to_edit`). Returns the file's path.
 #[tauri::command]
 pub async fn edit_recipe(
     app: AppHandle,
@@ -183,17 +184,7 @@ pub async fn edit_recipe(
     let web = services.web_titles().clone();
     blocking(move || {
         let station = catalog_ref(station_id);
-        let broken = web.local_error_for(&station, &url).map(|e| e.path.into());
-        let path = recipes::file_to_edit(
-            web.recipes(),
-            recipes::EditedStation {
-                id: station.id.as_deref(),
-                stream: &url,
-                name: name.as_deref(),
-                homepage: homepage.as_deref(),
-                broken,
-            },
-        )?;
+        let path = web.file_to_edit(&station, &url, name.as_deref(), homepage.as_deref())?;
         open_path(&app, &path)?;
         Ok(path.display().to_string())
     })
@@ -210,9 +201,8 @@ pub struct SharedRecipe {
     pub fixture_in_clipboard: bool,
 }
 
-/// Prepares the station's local recipe for the shared list: reads the page now, keeps the
-/// excerpt the recipe reads as its fixture, writes the `[[test]]`, and opens the "Share a recipe"
-/// issue form filled in. A bot turns the issue into a pull request.
+/// Prepares the station's local recipe for the shared list (see `WebTitles::prepare_share`), and
+/// opens the "Share a recipe" issue form filled in.
 #[tauri::command]
 pub async fn share_recipe(
     app: AppHandle,
@@ -220,33 +210,12 @@ pub async fn share_recipe(
     url: String,
     station_id: Option<String>,
 ) -> AppResult<SharedRecipe> {
-    let titles = services.web_titles().clone();
-    let (entry, text) = blocking(move || {
-        titles.reload_recipes();
-        let station = catalog_ref(station_id);
-        recipes::local_recipe(titles.recipes(), station.id.as_deref(), &url)
-    })
-    .await?;
-    let Some((page, _)) = entry.recipe.page() else {
-        return Err(format!(
-            "This recipe reads no page, so there is no excerpt to send with it. Propose it on {}.",
-            recipes::REPOSITORY
-        )
-        .into());
-    };
-    let page_url = page.url.clone();
-    let (page, date) = services
-        .web_titles()
-        .read_page(&page_url)
-        .await
-        .map_err(|e| format!("Could not read the page: {e}."))?;
-    let at = date.unwrap_or_else(soundfolk_nowplaying::Timestamp::now);
-    let recipes = services.web_titles().recipes().clone();
+    let titles = services.web_titles();
+    let (id, prepared) = titles.prepare_share(&catalog_ref(station_id), &url).await?;
     blocking(move || {
         use tauri_plugin_clipboard_manager::ClipboardExt;
         use tauri_plugin_opener::OpenerExt;
 
-        let prepared = recipes::prepare_share(&recipes, &entry, &text, &page_url, &page, at)?;
         let fixture_in_clipboard = prepared.fixture_to_paste.is_some();
         if let Some(fixture) = prepared.fixture_to_paste {
             app.clipboard()
@@ -257,7 +226,7 @@ pub async fn share_recipe(
             .open_url(&prepared.link, None::<&str>)
             .map_err(|e| format!("could not open the browser: {e}"))?;
         Ok(SharedRecipe {
-            id: entry.id,
+            id,
             folder: prepared.folder.display().to_string(),
             fixture_in_clipboard,
         })
@@ -373,12 +342,9 @@ pub async fn surprise_candidates(
     services: State<'_, App>,
     exclude: Option<String>,
 ) -> AppResult<Vec<Station>> {
-    let draw = services.catalog().random(SURPRISE_DRAW).await?;
-    Ok(surprise::candidates(draw, exclude.as_deref()))
+    Ok(surprise::draw(services.catalog().as_ref(), exclude.as_deref()).await?)
 }
 
-/// How many stations one Surprise me request draws: about half pass the filters.
-const SURPRISE_DRAW: u32 = 60;
 /// Finds how to play a station known only by the ID stored in the history (see
 /// [`player::resolve`]).
 #[tauri::command]
@@ -393,9 +359,7 @@ pub async fn resolve_station(
 
 // ── Personal stations (private, never sent) ──────────────────────────────────
 
-/// Adds a station from a URL (direct stream, `.m3u` or `.pls`). The stream is **tested**
-/// (connection, detection, first decoded packet) before being saved. A station received in a
-/// share link (`from_link`) may only reach public addresses, then and later (16 §6.2).
+/// Adds a station from a URL, once its stream is tested (see [`stations::add_personal`]).
 #[tauri::command]
 pub async fn add_personal_station(
     db: State<'_, Database>,
@@ -403,34 +367,7 @@ pub async fn add_personal_station(
     name: String,
     from_link: Option<bool>,
 ) -> AppResult<PersonalStation> {
-    let from_link = from_link.unwrap_or(false);
-    let name = name.trim().to_owned();
-    if name.is_empty() {
-        return Err("A station needs a name.".to_owned().into());
-    }
-    let url: audio::Url = url
-        .trim()
-        .parse()
-        .map_err(|e| format!("Invalid URL: {e}"))?;
-    if !matches!(url.scheme(), "http" | "https") {
-        return Err(format!("Unsupported protocol: {}", url.scheme()).into());
-    }
-
-    let stream = audio::resolve_stream_url(url, from_link).await?;
-    let handle = tokio::runtime::Handle::current();
-    let probed = stream.clone();
-    crate::state::spawn_blocking(move || audio::probe_stream(&probed, &handle, from_link))
-        .await
-        .map_err(|e| format!("Stream test interrupted: {e}"))??;
-
-    with_db(&db, move |db| {
-        Ok(if from_link {
-            db.add_personal_station_from_link(&name, stream.as_str())?
-        } else {
-            db.add_personal_station(&name, stream.as_str(), None)?
-        })
-    })
-    .await
+    stations::add_personal(&db, &url, &name, from_link.unwrap_or(false)).await
 }
 
 #[tauri::command]
@@ -465,15 +402,7 @@ pub async fn set_station_name(
     name: Option<String>,
 ) -> AppResult<Option<String>> {
     let app = services.inner().clone();
-    blocking(move || {
-        let kept = app.db().set_station_name(&station_id, name.as_deref())?;
-        let on_air = app.player().station();
-        if on_air.is_some_and(|s| s.id == station_id) {
-            app.covers().rename(kept.clone());
-        }
-        Ok(kept)
-    })
-    .await
+    blocking(move || stations::rename(&app, &station_id, name.as_deref())).await
 }
 
 // ── Station logos ──────────────────────────────────────────────────────────────

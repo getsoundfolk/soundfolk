@@ -99,13 +99,12 @@ export const commands = {
 	testRecipe: (url: string, stationId: string | null, options?: InvokeOptions) => __TAURI_INVOKE<RecipeTest>("test_recipe", { url, stationId }, options),
 	/**
 	 * Opens the station's recipe in the user's editor, as a local file (see
-	 * [`recipes::file_to_edit`]). Returns the file's path.
+	 * `WebTitles::file_to_edit`). Returns the file's path.
 	 */
 	editRecipe: (url: string, stationId: string | null, name: string | null, homepage: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("edit_recipe", { url, stationId, name, homepage }, options),
 	/**
-	 * Prepares the station's local recipe for the shared list: reads the page now, keeps the
-	 * excerpt the recipe reads as its fixture, writes the `[[test]]`, and opens the "Share a recipe"
-	 * issue form filled in. A bot turns the issue into a pull request.
+	 * Prepares the station's local recipe for the shared list (see `WebTitles::prepare_share`), and
+	 * opens the "Share a recipe" issue form filled in.
 	 */
 	shareRecipe: (url: string, stationId: string | null, options?: InvokeOptions) => __TAURI_INVOKE<SharedRecipe>("share_recipe", { url, stationId }, options),
 	/** The user's own recipes, for the settings. */
@@ -119,11 +118,7 @@ export const commands = {
 	getCustomTrackServices: (options?: InvokeOptions) => __TAURI_INVOKE<CustomService[]>("get_custom_track_services", undefined, options),
 	/** Replaces the whole list. Nothing is saved if one site fails the checks. */
 	setCustomTrackServices: (services: CustomService[], options?: InvokeOptions) => __TAURI_INVOKE<null>("set_custom_track_services", { services }, options),
-	/**
-	 * Adds a station from a URL (direct stream, `.m3u` or `.pls`). The stream is **tested**
-	 * (connection, detection, first decoded packet) before being saved. A station received in a
-	 * share link (`from_link`) may only reach public addresses, then and later (16 §6.2).
-	 */
+	/** Adds a station from a URL, once its stream is tested (see [`stations::add_personal`]). */
 	addPersonalStation: (url: string, name: string, fromLink: boolean | null, options?: InvokeOptions) => __TAURI_INVOKE<PersonalStation>("add_personal_station", { url, name, fromLink }, options),
 	listPersonalStations: (options?: InvokeOptions) => __TAURI_INVOKE<PersonalStation[]>("list_personal_stations", undefined, options),
 	removePersonalStation: (stationId: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("remove_personal_station", { stationId }, options),

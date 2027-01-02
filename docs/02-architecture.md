@@ -55,7 +55,34 @@ Soundfolk strictly decouples the user interface, the performance-critical logic 
 * **One set of styles:** `src-blitz/build.rs` takes `src/app.css` and the CSS modules it needs from `src/`, and
   prefixes each class with its module. `src-blitz/src/ui/blitz.css` adds what Blitz lacks (range inputs,
   placeholders). Blitz never matches `:focus-visible` and presses no button from the keyboard: `scope.rs` and
-  `ui/button.rs` make up for it.
+  `ui/button.rs` make up for it. `ui/keys.rs` has the shortcuts and the arrow keys of `shortcuts.ts` and `a11y.ts`;
+  `shell.rs` catches those pressed while nothing has the focus, which Blitz does not give to the page.
+* **What opens over the window:** Blitz has no `<dialog>` and shows no `title`. `ui/overlay.rs` draws one menu and one
+  sheet, with the share panel over it, at the root of the page, out of reach of the scrolling panels, and looks after their focus; `ui/tips.rs` shows
+  the `title` of what is under the pointer. Images come as `data:` addresses, so the page reaches no network: PNG, JPEG,
+  GIF, WebP and SVG are drawn, ICO and BMP are not.
+* **Lists put in order by hand:** `ui/reorder.rs` is the handle, the drag and the arrows, for the favorites and the
+  ordered sources of the settings.
+* **The stations of the listener:** adding one (`stations::add_personal`, which tests its stream), naming one
+  (`stations::rename`), and preparing a recipe to edit or to share (`now_playing/share.rs`) are in the core. Each app only
+  opens the editor, the browser and the clipboard.
+* **Discover:** sorting and searching the curated lists (`curated_lists.rs`) and the tries of *Surprise me*
+  (`catalog/surprise.rs`) are in the core. The Tauri app shares the draw of the stations, and keeps its own sorting,
+  search and tries in TypeScript. `ui/lists.rs` has the rows, the cards and the screen of a list.
+* **Share links** (`16-sharing.md`): making and reading them is in the core (`share.rs`). Blitz does not say that a text
+  was pasted, so `player/share.rs` finds the link in what the search field gained. A `soundfolk://` link comes as an
+  argument; a second launch hands it over through `instance.sock`. The Blitz app registers no scheme, and takes no link
+  dropped on its window.
+* **The sites of a track:** the list of `trackLinks.ts` is copied in `player/services.rs`, and a test compares the two.
+  `ui/countries.rs` names the countries of the stats, which the web view does for the Tauri app.
+* **The picture of the player:** the core downloads the cover or the logo (`Covers::inline`: public addresses only, 4 MiB
+  at most). Blitz keeps every image it loads, decoded, until the window closes, so `ui/picture.rs` decodes each one in
+  a document of its own, thrown away at once, reduces it, and hands only that to the page.
+* **The mini player:** `shell.rs` has one window at a time, the main one or the mini player (`mini.rs`, `ui/mini.rs`), and
+  opens the new one before it drops the other. The sizes, the corners and the settings are those of the Tauri app
+  (`src-tauri/src/mini.rs`). `ui/kept.rs` holds the tab, the open list and the search while the main window is away. Its
+  corners are square, since the software renderer draws opaque windows only, and the first corner it opens in may be
+  under a panel, since winit does not tell the work area. Wayland lets no app place its window nor keep it on top.
 
 ### Backend (Rust & Tauri v2)
 * **Performance & safety:** memory management and intensive I/O without a garbage collector.
@@ -105,7 +132,7 @@ never to be changed once released). Folders are named `soundfolk` rather than af
   `recipe.schema.json`.
 * On macOS the web view keeps its data where WebKit decides (per bundle identifier), not in these folders.
 * The Blitz app has the same layout under `soundfolk-blitz`, with `instance.sock` and `lock` in the data folder: a second
-  launch opens the window of the first.
+  launch opens the window of the first and gives it its link.
 * Under Flatpak these folders are inside the sandbox (`~/.var/app/io.github.getsoundfolk.soundfolk/…`).
 
 ## 6. Memory
@@ -170,4 +197,23 @@ five to ten seconds after each step: compare the two columns with each other, no
 | Window closed after being open | **40.8 MiB** ✅ | 78.2 MiB ❌ |
 
 The last two lines are those of the third opening; the first one reads 0.4 to 0.7 MiB less for Blitz, 2 to 4 MiB less
-for Tauri. The Blitz app does less (no covers, lists or stats), so part of the gap would go with them.
+for Tauri. The Blitz app does less (no lists or stats when this was measured), so part of the gap would go with them.
+
+This table predates the covers of the Blitz app. Measured on 2027-01-02, window open and playing, one run, same conditions:
+39.3 MiB for the version of the table, 48.9 MiB with a cover. Twenty covers in a row, one every two seconds, bring it to
+61 MiB, where it levels off (60.8, 61.0 then 61.1 MiB over the last fourteen seconds).
+
+With the station details, the user's own stations and the recipe tools, later the same day and in the same way: 51.0 MiB with
+a cover, 51.7 with the details of the station open, 52.0 once they have been opened six times, against 40.2 MiB for the
+version of the table in that run.
+
+With the curated lists, same day and same way, one run: 51.1 MiB with Listen open, 52.3 on Discover with its four lists
+loaded, 52.6 with a list open, 52.5 once it has been opened six times.
+
+With the stats and the sharing, same day and same way, two runs. The first: 55.0 MiB on History, 56.0 on its stats, 56.4
+once they have been opened six times. The second: 52.6 MiB with Listen open, 54.6 with a link and its QR code, 54.9 once
+six have been made.
+
+With the mini player, same day and same way, two runs: 52.6 MiB with the main window on Listen; in its place, 51.5 to
+55.7 MiB with the mini player, 53.3 once it is made compact. Going back and forth levels off: 56.4 MiB at the 11th
+opening, 56.6 at the 21st.

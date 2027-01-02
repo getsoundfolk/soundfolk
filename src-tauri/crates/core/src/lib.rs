@@ -33,10 +33,14 @@ pub mod recipes;
 pub mod share;
 pub mod startup;
 pub mod state;
+pub mod stations;
 pub mod track_services;
 pub mod tracks;
 pub mod tray;
 pub mod volume;
+
+/// The version of the app, one for the whole workspace.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// A float the window receives as a plain `number`. Specta types every float as `number | null`
 /// (serde writes NaN and the infinities as `null`): `#[specta(type = Number)]` on one that is never

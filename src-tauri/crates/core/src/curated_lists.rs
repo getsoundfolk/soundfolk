@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use soundfolk_nowplaying::recipe::Match;
 
 use crate::app::App;
+use crate::catalog::name_query::fold;
 use crate::catalog::{Health, Station};
 use crate::daily_list::{self, Files, CHECK_EVERY, FIRST_CHECK};
 use crate::db::{settings, Database};
@@ -57,6 +58,18 @@ pub struct CuratedList {
     #[serde(default)]
     pub countries: Vec<String>,
     pub items: Vec<Item>,
+}
+
+impl CuratedList {
+    /// Whether its title, description and curators have every word of `text`.
+    pub fn matches(&self, text: &str) -> bool {
+        let fields = [&self.title, &self.description].into_iter();
+        let fields: Vec<_> = fields.chain(&self.curators).map(String::as_str).collect();
+        let fields = fields.join(" ").to_lowercase();
+        let text = text.to_lowercase();
+        let mut words = text.split_whitespace().peekable();
+        words.peek().is_some() && words.all(|word| fields.contains(word))
+    }
 }
 
 /// A station of a list: its Radio-Browser UUID, and the stream of that entry, which also
@@ -112,6 +125,13 @@ impl CuratedLists {
 
     pub fn all(&self) -> Vec<CuratedList> {
         self.0.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// By title: no list ranks above another (docs/15-curated-lists.md).
+    pub fn by_title(&self) -> Vec<CuratedList> {
+        let mut lists = self.all();
+        lists.sort_by_cached_key(|list| fold(&list.title));
+        lists
     }
 
     pub fn get(&self, id: &str) -> Option<CuratedList> {
@@ -420,5 +440,50 @@ mod tests {
         std::fs::write(dir.join(FILES.list), FILE).unwrap();
         assert_eq!(read_cached(&dir).unwrap().len(), 2);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    fn list(id: &str, title: &str, description: &str, curator: &str) -> CuratedList {
+        CuratedList {
+            id: id.into(),
+            title: title.into(),
+            description: description.into(),
+            curators: vec![curator.into()],
+            uses: Vec::new(),
+            genres: Vec::new(),
+            countries: Vec::new(),
+            items: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_search_finds_every_word_in_any_field_of_a_list() {
+        let all = [
+            list("a", "Jazz Clubs", "Late nights in Paris", "Ann Lee"),
+            list("b", "Morning Jazz", "Coffee and piano", "Bob"),
+            list("c", "\u{c9}lectro", "Beats from Lyon", "Ann Lee"),
+        ];
+        let ids = |text: &str| -> Vec<&str> {
+            let found = all.iter().filter(|l| l.matches(text));
+            found.map(|l| l.id.as_str()).collect()
+        };
+        assert_eq!(ids("jazz"), ["a", "b"]);
+        assert_eq!(ids("PIANO"), ["b"]);
+        assert_eq!(ids("ann"), ["a", "c"]);
+        assert_eq!(ids("\u{e9}lectro"), ["c"]);
+        assert_eq!(ids("  paris   jazz "), ["a"]);
+        assert_eq!(ids("jazz lyon"), [""; 0]);
+        assert_eq!(ids("   "), [""; 0]);
+    }
+
+    #[test]
+    fn lists_are_shown_by_title() {
+        let lists = CuratedLists::default();
+        lists.set(vec![
+            list("z", "zen", "", ""),
+            list("e", "\u{c9}lectro", "", ""),
+            list("f", "Folk", "", ""),
+        ]);
+        let ids: Vec<_> = lists.by_title().into_iter().map(|l| l.id).collect();
+        assert_eq!(ids, ["e", "f", "z"]);
     }
 }

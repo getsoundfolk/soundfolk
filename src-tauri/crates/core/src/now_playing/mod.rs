@@ -34,6 +34,7 @@ use crate::http::public_net;
 use crate::recipes::{Change, Entry, RecipeSet, Recipes};
 
 mod server;
+mod share;
 mod status;
 mod wait;
 

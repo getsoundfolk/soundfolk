@@ -7,13 +7,24 @@ use std::path::Path;
 #[path = "src/scope.rs"]
 mod scope;
 
-const MODULES: [&str; 6] = [
+const MODULES: [&str; 16] = [
+    "AddStationForm",
     "ClickNotice",
     "HistoryPanel",
+    "ListRow",
+    "ListScreen",
+    "MiniPlayer",
+    "OrderedSources",
     "PlayerControls",
+    "RecipeNotice",
     "SettingsPage",
     "StationBrowser",
     "StationRow",
+    "StationSheet",
+    // After the sheet it narrows.
+    "SharePanel",
+    "StatsPanel",
+    "TrackMenu",
 ];
 
 fn main() {

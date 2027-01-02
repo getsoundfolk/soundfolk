@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The event loop and its window. It goes on without a window while the app is in the
+//! The event loop and its window: the main one, or the mini player that stands in for it. It goes on without a window while the app is in the
 //! notification area: closing the window drops everything that draws it. Blitz's own application
 //! ends with its last window, so this one wraps it, made anew each time the window opens.
 
+use std::cell::RefCell;
 use std::error::Error;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, Sender};
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, OnceLock, Weak, mpsc};
 
 use blitz_dom::DocumentConfig;
 use blitz_html::HtmlProvider;
-use blitz_shell::{BlitzShellProxy, WindowConfig, create_default_event_loop};
+use blitz_shell::{BlitzShellProxy, DataUriNetProvider, WindowConfig, create_default_event_loop};
 use dioxus_native::prelude::*;
 use dioxus_native::{
     DioxusDocument, DioxusNativeApplication, DioxusNativeWindowRenderer, RendererOptions,
@@ -18,21 +19,38 @@ use dioxus_native::{
 use soundfolk_core::app::App;
 use soundfolk_core::tray;
 use winit::application::ApplicationHandler;
-use winit::dpi::LogicalSize;
+use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event::{StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy};
-use winit::window::{WindowAttributes, WindowId};
+use winit::keyboard::ModifiersState;
+use winit::window::{Window, WindowAttributes, WindowId, WindowLevel};
 
 use crate::host::WindowState;
+use crate::mini::{self, Display};
 use crate::player::player;
+use crate::player::windows::Windows;
+use crate::ui::keys;
 
 /// What the services ask of the event loop.
 pub enum Request {
-    Open,
+    Open(Which),
+    /// Opens the main window, unless one is up: nothing else leads back to the app.
+    Keep,
+    /// Hides the window that is up, or shows the last one.
     Toggle,
+    /// The size of the mini player.
+    Compact(bool),
     Quit,
     /// Something for the main thread.
     Run(Box<dyn FnOnce() + Send>),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Which {
+    Main,
+    Mini,
+    /// The one shown last.
+    Last,
 }
 
 /// Sends requests to the event loop, from any thread.
@@ -50,59 +68,244 @@ impl Requests {
     }
 }
 
+static REQUESTS: OnceLock<Requests> = OnceLock::new();
+
+/// Sends a request from the window.
+pub fn ask(request: Request) {
+    REQUESTS.get().expect("set with the shell").send(request);
+}
+
+thread_local! {
+    /// The window being opened, as its page finds it: Blitz keeps it to itself.
+    static OPENED: RefCell<Option<Weak<dyn Window>>> = const { RefCell::new(None) };
+}
+
+/// For the root of a page: tells the event loop its window. Returns it.
+pub fn use_window() -> Weak<dyn Window> {
+    use_hook(|| {
+        let window = Arc::downgrade(&consume_context::<Arc<dyn Window>>());
+        OPENED.set(Some(window.clone()));
+        window
+    })
+}
+
+/// What the two windows draw.
+#[derive(Clone, Copy)]
+pub struct Pages {
+    pub main: fn() -> Element,
+    pub mini: fn() -> Element,
+}
+
 /// The event loop before it runs: the services start with its [`Requests`].
 pub struct Shell {
     event_loop: EventLoop,
     requests: Receiver<Request>,
-    draw: fn() -> Element,
-    hidden: bool,
+    pages: Pages,
+    /// The window to start with; `None` stays in the notification area.
+    first: Option<Which>,
     state: Arc<WindowState>,
+}
+
+/// The window that is up.
+struct Up {
+    application: DioxusNativeApplication,
+    window: Weak<dyn Window>,
+    mini: bool,
+}
+
+impl Up {
+    fn window(&self) -> Option<Arc<dyn Window>> {
+        self.window.upgrade()
+    }
+
+    fn is(&self, id: WindowId) -> bool {
+        self.window().is_some_and(|window| window.id() == id)
+    }
+
+    fn minimized(&self) -> bool {
+        // Wayland does not tell.
+        self.window().and_then(|window| window.is_minimized()) == Some(true)
+    }
+
+    fn reveal(&self) {
+        if let Some(window) = self.window() {
+            if self.minimized() {
+                window.set_minimized(false);
+            }
+            window.focus_window();
+        }
+    }
 }
 
 struct Running {
     app: App,
-    draw: fn() -> Element,
-    window: Option<DioxusNativeApplication>,
+    pages: Pages,
+    window: Option<Up>,
+    last: Windows,
+    /// Where the main window was when it was closed.
+    geometry: Option<(PhysicalPosition<i32>, PhysicalSize<u32>)>,
     requests: Receiver<Request>,
     wake: EventLoopProxy,
-    hidden: bool,
+    first: Option<Which>,
     state: Arc<WindowState>,
+    modifiers: ModifiersState,
 }
 
 impl Running {
-    fn open(&mut self, event_loop: &dyn ActiveEventLoop) {
-        if self.window.is_some() {
-            return;
+    /// Opens a window in place of the one that is up, or brings that one to the front.
+    fn open(&mut self, event_loop: &dyn ActiveEventLoop, which: Which) {
+        let mini = match which {
+            Which::Main => false,
+            Which::Mini => true,
+            Which::Last => self.last.mini,
+        };
+        if let Some(up) = self.window.as_ref().filter(|up| up.mini == mini) {
+            up.reveal();
+            return self.shown(true);
         }
+        let attributes = if mini {
+            self.mini_attributes(event_loop)
+        } else {
+            self.main_attributes()
+        };
+        let draw = if mini {
+            self.pages.mini
+        } else {
+            self.pages.main
+        };
+        // Once the new one is there: the app never goes without a window to come back from.
+        let up = self.build(event_loop, attributes, draw, mini);
+        if mini && let Some(window) = up.window() {
+            // X11: asked before the window is there, it goes unheard.
+            window.set_window_level(WindowLevel::AlwaysOnTop);
+        }
+        up.reveal();
+        self.leave(false);
+        self.window = Some(up);
+        give_back();
+        self.state.mini.store(mini, Ordering::Relaxed);
+        self.shown(true);
+        if self.last.mini != mini {
+            self.last.mini = mini;
+            player().save_last_window(mini);
+        }
+    }
+
+    fn main_attributes(&self) -> WindowAttributes {
+        let attributes = WindowAttributes::default().with_title("Soundfolk (Blitz)");
+        match self.geometry {
+            Some((position, size)) => attributes.with_position(position).with_surface_size(size),
+            None => attributes.with_surface_size(LogicalSize::new(480.0, 720.0)),
+        }
+    }
+
+    fn mini_attributes(&self, event_loop: &dyn ActiveEventLoop) -> WindowAttributes {
+        let size = mini::size(player().view().compact);
+        // Held by its limits: some window managers never resize a window that is not resizable.
+        let attributes = WindowAttributes::default()
+            .with_title("Soundfolk (Blitz) mini player")
+            .with_surface_size(size)
+            .with_min_surface_size(size)
+            .with_max_surface_size(size)
+            .with_decorations(false)
+            .with_window_level(WindowLevel::AlwaysOnTop);
+        #[cfg(target_os = "linux")]
+        let attributes = {
+            use winit::platform::x11::{ActiveEventLoopExtX11, WindowAttributesX11, WindowType};
+            if event_loop.is_x11() {
+                // Kept out of the taskbar.
+                let utility =
+                    WindowAttributesX11::default().with_x11_window_type(vec![WindowType::Utility]);
+                attributes.with_platform_attributes(Box::new(utility))
+            } else {
+                attributes
+            }
+        };
+        let displays: Vec<_> = event_loop
+            .available_monitors()
+            .filter_map(|monitor| Display::of(&monitor))
+            .collect();
+        let main = self.window.as_ref().and_then(Up::window);
+        let home = main
+            .and_then(|window| window.current_monitor())
+            .or_else(|| event_loop.primary_monitor())
+            .and_then(|monitor| Display::of(&monitor))
+            .or_else(|| displays.first().copied());
+        match mini::placement(self.last.position, size, &displays, home) {
+            Some(position) => attributes.with_position(position),
+            None => attributes,
+        }
+    }
+
+    fn build(
+        &self,
+        event_loop: &dyn ActiveEventLoop,
+        attributes: WindowAttributes,
+        draw: fn() -> Element,
+        mini: bool,
+    ) -> Up {
         let (proxy, queue) = BlitzShellProxy::new(self.wake.clone());
         let document = DioxusDocument::new(
-            VirtualDom::new(self.draw),
+            VirtualDom::new(draw),
             DocumentConfig {
                 html_parser_provider: Some(Arc::new(HtmlProvider)),
+                // Images come as `data:` addresses: the page itself reaches no network.
+                net_provider: Some(DataUriNetProvider::shared(None)),
                 ..Default::default()
             },
         );
         let window = WindowConfig::with_attributes(
             Box::new(document) as _,
             DioxusNativeWindowRenderer::with_options(RendererOptions::default()),
-            WindowAttributes::default()
-                .with_title("Soundfolk (Blitz)")
-                .with_surface_size(LogicalSize::new(480.0, 720.0)),
+            attributes,
         );
         let mut application = DioxusNativeApplication::new(proxy, queue, window);
         application.can_create_surfaces(event_loop);
-        self.window = Some(application);
-        self.shown(true);
+        Up {
+            application,
+            window: OPENED.take().expect("both pages call use_window"),
+            mini,
+        }
+    }
+
+    /// Keeps where the window that is up is, before it closes.
+    fn leave(&mut self, quitting: bool) {
+        let Some(up) = &self.window else { return };
+        let Some(window) = up.window() else { return };
+        // Wayland does not tell.
+        let Ok(position) = window.outer_position() else {
+            return;
+        };
+        if up.mini {
+            self.last.position = Some(position);
+            player().save_mini_position(position, quitting);
+        } else {
+            self.geometry = Some((position, window.surface_size()));
+        }
     }
 
     /// Frees the window; the app goes on when its icon is there to come back from.
     fn close(&mut self, event_loop: &dyn ActiveEventLoop) {
+        self.leave(false);
         self.window = None;
+        self.state.mini.store(false, Ordering::Relaxed);
         self.state.focused.store(false, Ordering::Relaxed);
         self.shown(false);
         give_back();
         if !self.app.menu().available() {
             event_loop.exit();
+        }
+    }
+
+    fn set_compact(&mut self, event_loop: &dyn ActiveEventLoop, compact: bool) {
+        let Some(up) = self.window.as_mut().filter(|up| up.mini) else {
+            return;
+        };
+        let Some(window) = up.window() else { return };
+        if let Some(size) = mini::resize(&*window, compact) {
+            let resized = WindowEvent::SurfaceResized(size);
+            up.application
+                .window_event(event_loop, window.id(), resized);
         }
     }
 
@@ -122,72 +325,132 @@ fn give_back() {
     }
 }
 
+/// The shortcut of a key, for when the page does not get it.
+fn pressed(key: &winit::keyboard::Key, held: ModifiersState) -> Option<keys::Shortcut> {
+    let mut modifiers = Modifiers::empty();
+    modifiers.set(Modifiers::CONTROL, held.control_key());
+    modifiers.set(Modifiers::META, held.meta_key());
+    modifiers.set(Modifiers::ALT, held.alt_key());
+    modifiers.set(Modifiers::SHIFT, held.shift_key());
+    let key = match key {
+        winit::keyboard::Key::Character(text) => Key::Character(text.to_string()),
+        winit::keyboard::Key::Named(key) => Key::Named(*key),
+        _ => return None,
+    };
+    keys::shortcut(&key, modifiers)
+}
+
 impl ApplicationHandler for Running {
     fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
-        if !self.hidden {
-            self.open(event_loop);
+        if let Some(first) = self.first.take() {
+            self.open(event_loop, first);
         }
     }
 
     fn new_events(&mut self, event_loop: &dyn ActiveEventLoop, cause: StartCause) {
-        if let Some(window) = &mut self.window {
-            window.new_events(event_loop, cause);
+        if let Some(up) = &mut self.window {
+            up.application.new_events(event_loop, cause);
         }
     }
 
     fn proxy_wake_up(&mut self, event_loop: &dyn ActiveEventLoop) {
         while let Ok(request) = self.requests.try_recv() {
             match request {
-                Request::Toggle if self.window.is_some() => self.close(event_loop),
-                Request::Open | Request::Toggle => self.open(event_loop),
-                Request::Quit => return event_loop.exit(),
+                Request::Toggle if self.window.as_ref().is_some_and(|up| !up.minimized()) => {
+                    self.close(event_loop);
+                }
+                Request::Keep if self.window.is_some() => {}
+                Request::Keep => self.open(event_loop, Which::Main),
+                Request::Toggle => self.open(event_loop, Which::Last),
+                Request::Open(which) => self.open(event_loop, which),
+                Request::Compact(compact) => self.set_compact(event_loop, compact),
+                Request::Quit => {
+                    self.leave(true);
+                    return event_loop.exit();
+                }
                 Request::Run(job) => job(),
             }
         }
-        if let Some(window) = &mut self.window {
-            window.proxy_wake_up(event_loop);
+        if let Some(up) = &mut self.window {
+            up.application.proxy_wake_up(event_loop);
         }
     }
 
     fn window_event(&mut self, event_loop: &dyn ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        // The window that has just been replaced still has events to come.
+        if !self.window.as_ref().is_some_and(|up| up.is(id)) {
+            return;
+        }
+        let mut shortcut = None;
         match &event {
-            WindowEvent::Focused(focused) => self.state.focused.store(*focused, Ordering::Relaxed),
+            WindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
+            WindowEvent::Focused(focused) => {
+                self.state.focused.store(*focused, Ordering::Relaxed);
+                if *focused {
+                    player().reload_recipes();
+                }
+            }
             // Here rather than in the page, which gets no key while nothing has the focus.
             WindowEvent::KeyboardInput {
                 is_synthetic: false,
+                event,
                 ..
-            } => player().set_keyboard(true),
+            } => {
+                player().set_keyboard(true);
+                if event.state.is_pressed() {
+                    shortcut = pressed(&event.logical_key, self.modifiers);
+                }
+            }
             WindowEvent::PointerButton { .. } => player().set_keyboard(false),
             _ => {}
         }
+        // Minimized and back: the menu offers what it would do.
+        if let (
+            Some(up),
+            WindowEvent::Focused(_) | WindowEvent::Occluded(_) | WindowEvent::SurfaceResized(_),
+        ) = (&self.window, &event)
+        {
+            self.shown(!up.minimized());
+        }
         if matches!(event, WindowEvent::CloseRequested) {
-            self.close(event_loop);
-        } else if let Some(window) = &mut self.window {
-            window.window_event(event_loop, id, event);
+            // The mini player has no button for it, but a window manager has a shortcut: that is a
+            // return to the main window.
+            if self.window.as_ref().is_some_and(|up| up.mini) {
+                self.open(event_loop, Which::Main);
+            } else {
+                self.close(event_loop);
+            }
+        } else if let Some(up) = &mut self.window {
+            let application = &mut up.application;
+            let seen = keys::reaches_page(|| application.window_event(event_loop, id, event));
+            if let (false, Some(shortcut)) = (seen, shortcut) {
+                player().press(shortcut);
+            }
         }
     }
 
     fn about_to_wait(&mut self, event_loop: &dyn ActiveEventLoop) {
-        if let Some(window) = &mut self.window {
-            window.about_to_wait(event_loop);
+        if let Some(up) = &mut self.window {
+            up.application.about_to_wait(event_loop);
         }
     }
 }
 
 impl Shell {
-    /// `draw` is the window's content; `hidden` starts without one.
-    pub fn new(draw: fn() -> Element, hidden: bool) -> (Self, Requests) {
+    /// `first` is the window to start with; `None` starts without one.
+    pub fn new(pages: Pages, first: Option<Which>) -> (Self, Requests) {
         let event_loop = create_default_event_loop();
         let wake = event_loop.create_proxy();
         let (queue, requests) = mpsc::channel();
+        let asking = REQUESTS.get_or_init(|| Requests { queue, wake }).clone();
         let shell = Self {
             event_loop,
             requests,
-            draw,
-            hidden,
+            pages,
+            first,
             state: Arc::default(),
         };
-        (shell, Requests { queue, wake })
+        (shell, asking)
     }
 
     pub fn window_state(&self) -> Arc<WindowState> {
@@ -196,7 +459,7 @@ impl Shell {
 
     /// Shows the icon and the window, until the app quits.
     pub fn run(self, app: &App) -> Result<(), Box<dyn Error>> {
-        if self.hidden {
+        if self.first.is_none() {
             tray::show_window_state(app, false);
         }
         #[cfg(target_os = "linux")]
@@ -207,12 +470,18 @@ impl Shell {
         let wake = self.event_loop.create_proxy();
         self.event_loop.run_app(Running {
             app: app.clone(),
-            draw: self.draw,
+            pages: self.pages,
             window: None,
+            last: player().windows(),
+            geometry: None,
             requests: self.requests,
             wake,
-            hidden: self.hidden && app.menu().available(),
+            // Hidden, only if the icon is there to come back from.
+            first: self
+                .first
+                .or((!app.menu().available()).then_some(Which::Last)),
             state: self.state,
+            modifiers: ModifiersState::empty(),
         })?;
         Ok(())
     }

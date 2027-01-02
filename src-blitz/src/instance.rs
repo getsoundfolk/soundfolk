@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
-//! One app at a time on its data: a second launch opens the window of the first and ends.
+//! One app at a time on its data: a second launch opens the window of the first, gives it the link
+//! it was launched with, and ends.
 
 use std::fs::{File, TryLockError};
 use std::io;
+#[cfg(unix)]
+use std::io::{Read, Write};
 use std::path::Path;
 
 /// Held for the life of the app.
@@ -12,8 +15,8 @@ pub struct Instance {
     calls: std::os::unix::net::UnixListener,
 }
 
-/// Takes the data folder, or calls the app that has it and returns `None`.
-pub fn claim(data: &Path) -> io::Result<Option<Instance>> {
+/// Takes the data folder, or calls the app that has it, with this link, and returns `None`.
+pub fn claim(data: &Path, link: Option<&str>) -> io::Result<Option<Instance>> {
     let lock = File::options()
         .create(true)
         .truncate(false)
@@ -22,7 +25,7 @@ pub fn claim(data: &Path) -> io::Result<Option<Instance>> {
     match lock.try_lock() {
         Ok(()) => {}
         Err(TryLockError::WouldBlock) => {
-            call(data);
+            call(data, link.unwrap_or_default());
             return Ok(None);
         }
         Err(TryLockError::Error(e)) => return Err(e),
@@ -49,10 +52,13 @@ fn listener(data: &Path) -> io::Result<std::os::unix::net::UnixListener> {
 }
 
 #[cfg(unix)]
-fn call(data: &Path) {
+fn call(data: &Path, link: &str) {
     // The first app may be between its lock and its socket.
     for _ in 0..20 {
-        if std::os::unix::net::UnixStream::connect(data.join(SOCKET)).is_ok() {
+        if let Ok(mut app) = std::os::unix::net::UnixStream::connect(data.join(SOCKET)) {
+            if let Err(e) = app.write_all(link.as_bytes()) {
+                tracing::warn!("the running app did not take the link: {e}");
+            }
             return;
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
@@ -61,18 +67,34 @@ fn call(data: &Path) {
 }
 
 #[cfg(not(unix))]
-fn call(_data: &Path) {}
+fn call(_data: &Path, _link: &str) {}
+
+/// The link a later launch was given.
+#[cfg(unix)]
+fn hear(call: std::os::unix::net::UnixStream) -> Option<String> {
+    /// A little more than the longest link read: a longer one is refused, not cut.
+    const MOST: u64 = 17 * 1024;
+    let mut link = String::new();
+    let read = call
+        .set_read_timeout(Some(std::time::Duration::from_secs(1)))
+        .and_then(|()| call.take(MOST).read_to_string(&mut link));
+    if let Err(e) = read {
+        tracing::warn!("the link of a later launch was not read: {e}");
+        return None;
+    }
+    Some(link).filter(|link| !link.is_empty())
+}
 
 impl Instance {
-    /// Calls `launched` at each later launch.
+    /// Calls `launched` at each later launch, with its link.
     #[cfg(unix)]
-    pub fn listen(self, launched: impl Fn() + Send + 'static) {
+    pub fn listen(self, launched: impl Fn(Option<String>) + Send + 'static) {
         let listen = move || {
             // By name: using `self.calls` alone would leave the lock out of the thread, and free it.
             let Self { _lock, calls } = self;
             for call in calls.incoming() {
                 match call {
-                    Ok(_) => launched(),
+                    Ok(call) => launched(hear(call)),
                     Err(e) => return tracing::warn!("later launches are no longer heard: {e}"),
                 }
             }
@@ -84,7 +106,7 @@ impl Instance {
     }
 
     #[cfg(not(unix))]
-    pub fn listen(self, _launched: impl Fn() + Send + 'static) {
+    pub fn listen(self, _launched: impl Fn(Option<String>) + Send + 'static) {
         // Keeps the lock until the app ends.
         std::mem::forget(self);
     }
@@ -98,21 +120,22 @@ mod tests {
     fn a_second_launch_calls_the_first() {
         let data = std::env::temp_dir().join(format!("soundfolk-instance-{}", std::process::id()));
         std::fs::create_dir_all(&data).unwrap();
-        let first = claim(&data).unwrap().expect("free");
-        assert!(claim(&data).unwrap().is_none());
+        let first = claim(&data, None).unwrap().expect("free");
+        assert!(claim(&data, None).unwrap().is_none());
         first.calls.set_nonblocking(true).unwrap();
         assert!(first.calls.accept().is_ok());
         first.calls.set_nonblocking(false).unwrap();
         drop(first);
 
         // The socket left behind is no obstacle.
-        let next = claim(&data).unwrap().expect("free again");
+        let next = claim(&data, None).unwrap().expect("free again");
         let (said, launched) = std::sync::mpsc::channel();
-        next.listen(move || said.send(()).unwrap());
-        for _ in 0..2 {
-            assert!(claim(&data).unwrap().is_none());
+        next.listen(move |link| said.send(link).unwrap());
+        for link in [None, Some("soundfolk://s/#x"), None] {
+            assert!(claim(&data, link).unwrap().is_none());
             let wait = std::time::Duration::from_secs(5);
-            launched.recv_timeout(wait).expect("called");
+            let heard = launched.recv_timeout(wait).expect("called");
+            assert_eq!(heard.as_deref(), link);
         }
         std::fs::remove_dir_all(data).unwrap();
     }

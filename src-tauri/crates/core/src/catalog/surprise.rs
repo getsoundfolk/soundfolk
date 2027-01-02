@@ -4,9 +4,22 @@
 //! The catalog cannot say whether a station plays music. Its tags can, roughly: a candidate needs
 //! at least one music tag and no talk tag. A station without tags is left out, as is one the
 //! catalog's last check found down. Whether the stream really plays is the player's test: the
-//! frontend tries the candidates in order until one is heard.
+//! window tries the candidates in order until one is heard ([`Surprise`]; the Tauri app has its own
+//! in `player.svelte.ts`).
 
-use super::{Health, Station};
+use std::collections::HashSet;
+use std::hash::{BuildHasher, RandomState};
+use std::time::Duration;
+
+use super::{CatalogError, CatalogSource, Health, Station};
+
+/// How many stations one draw asks for: about half pass the filters.
+const DRAW: u32 = 60;
+/// Draws one search may make before it gives up.
+const DRAWS: usize = 3;
+/// How long a station has to be heard before the next one is tried. Working streams were measured
+/// at 0.6 to 1 s to the first sound (SomaFM near 1 s): twice the slowest.
+pub const WAIT: Duration = Duration::from_secs(2);
 
 /// Below this bitrate the stream is not worth a surprise (0: unknown, kept).
 const MIN_BITRATE: u32 = 64;
@@ -157,6 +170,69 @@ pub fn candidates(draw: Vec<Station>, exclude: Option<&str>) -> Vec<Station> {
     kept
 }
 
+/// Draws stations in the catalog: the [`candidates`], maybe none.
+pub async fn draw(
+    catalog: &dyn CatalogSource,
+    exclude: Option<&str>,
+) -> Result<Vec<Station>, CatalogError> {
+    Ok(candidates(catalog.random(DRAW).await?, exclude))
+}
+
+/// What became of a station tried.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Trial {
+    Heard,
+    /// It failed, or stayed silent for [`WAIT`].
+    Silent,
+    /// The listener chose something else meanwhile.
+    Left,
+}
+
+/// The searches of a run of the app, which never offer a station twice.
+#[derive(Debug, Default)]
+pub struct Surprise {
+    offered: HashSet<String>,
+}
+
+impl Surprise {
+    /// Tries stations one after the other until one is heard, or the listener chooses another.
+    /// Returns `false` when nothing playable came up.
+    pub async fn find<D, T>(
+        &mut self,
+        mut draw: impl FnMut() -> D,
+        mut play: impl FnMut(Station) -> T,
+    ) -> Result<bool, CatalogError>
+    where
+        D: Future<Output = Result<Vec<Station>, CatalogError>>,
+        T: Future<Output = Trial>,
+    {
+        for _ in 0..DRAWS {
+            for station in draw().await? {
+                if !self.offered.insert(station.id.clone()) {
+                    continue;
+                }
+                if play(station).await != Trial::Silent {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    }
+}
+
+/// One of `pool` at random, never one that `excluded` names unless there is no other.
+pub fn pick<T>(pool: &[T], excluded: impl Fn(&T) -> bool) -> Option<&T> {
+    let others: Vec<&T> = pool.iter().filter(|t| !excluded(t)).collect();
+    let from = if others.is_empty() {
+        pool.iter().collect()
+    } else {
+        others
+    };
+    // Random enough here, without a dependency: each `RandomState` has keys of its own.
+    let random = RandomState::new().hash_one(0) as usize;
+    from.get(random.checked_rem(from.len())?).copied()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -216,5 +292,78 @@ mod tests {
             .map(|s| s.id)
             .collect();
         assert_eq!(ids, ["kept", "plain", "unknown"]);
+    }
+
+    /// Runs a search over these draws, where only `plays` are heard. Returns what it tried, and
+    /// whether it found one.
+    fn search(
+        surprise: &mut Surprise,
+        draws: &[&[&str]],
+        trial: impl Fn(&str) -> Trial,
+    ) -> (Vec<String>, bool) {
+        let mut draws = draws.iter();
+        let mut tried = Vec::new();
+        let found = crate::state::runtime().block_on(surprise.find(
+            || {
+                let ids = draws.next().copied().unwrap_or_default();
+                std::future::ready(Ok(ids.iter().map(|id| station(id, &["rock"])).collect()))
+            },
+            |s| {
+                tried.push(s.id.clone());
+                std::future::ready(trial(&s.id))
+            },
+        ));
+        (tried, found.unwrap())
+    }
+
+    fn heard(plays: &'static [&str]) -> impl Fn(&str) -> Trial {
+        |id| {
+            if plays.contains(&id) {
+                Trial::Heard
+            } else {
+                Trial::Silent
+            }
+        }
+    }
+
+    #[test]
+    fn a_surprise_goes_on_to_a_station_that_is_heard() {
+        let mut surprise = Surprise::default();
+        let draws: &[&[&str]] = &[&["a", "b"], &["b", "c", "d"]];
+        let (tried, found) = search(&mut surprise, draws, heard(&["c"]));
+        assert_eq!(tried, ["a", "b", "c"]);
+        assert!(found);
+        // The next one offers none of them again.
+        let (tried, _) = search(&mut surprise, &[&["a", "c", "e"]], heard(&["e"]));
+        assert_eq!(tried, ["e"]);
+    }
+
+    #[test]
+    fn a_surprise_gives_up_after_a_few_draws() {
+        let draws: &[&[&str]] = &[&["a"], &[], &["b"], &["c"]];
+        let (tried, found) = search(&mut Surprise::default(), draws, heard(&["c"]));
+        assert_eq!(tried, ["a", "b"]);
+        assert!(!found);
+    }
+
+    #[test]
+    fn a_surprise_stops_once_the_listener_chooses() {
+        let (tried, found) = search(&mut Surprise::default(), &[&["a", "b"]], |_| Trial::Left);
+        assert_eq!(tried, ["a"]);
+        assert!(found);
+    }
+
+    #[test]
+    fn a_pick_is_another_one_when_there_is_one() {
+        for _ in 0..50 {
+            assert_ne!(pick(&[1, 2, 3], |n| *n == 2), Some(&2));
+        }
+        assert_eq!(pick(&[2], |n| *n == 2), Some(&2));
+        assert_eq!(pick(&[], |_: &i32| false), None);
+        // All come up.
+        let seen: HashSet<_> = (0..200)
+            .filter_map(|_| pick(&[1, 2, 3], |_| false))
+            .collect();
+        assert_eq!(seen.len(), 3);
     }
 }

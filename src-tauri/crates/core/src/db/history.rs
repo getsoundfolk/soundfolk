@@ -60,6 +60,7 @@ pub struct LocalTime {
     pub day: u8,
     /// 1 is January.
     pub month: u8,
+    pub year: i32,
 }
 
 /// The name to log a station under: the one given, else that of the favorite or personal station
@@ -312,7 +313,8 @@ impl Database {
                     CAST(julianday(date('now', 'localtime')) - julianday(date(t)) AS INTEGER),
                     CAST(strftime('%w', t) AS INTEGER),
                     CAST(strftime('%d', t) AS INTEGER),
-                    CAST(strftime('%m', t) AS INTEGER)
+                    CAST(strftime('%m', t) AS INTEGER),
+                    CAST(strftime('%Y', t) AS INTEGER)
              FROM (SELECT datetime(?1, 'localtime') AS t) WHERE t IS NOT NULL",
         )?;
         dates
@@ -325,6 +327,7 @@ impl Database {
                         weekday: r.get(2)?,
                         day: r.get(3)?,
                         month: r.get(4)?,
+                        year: r.get(5)?,
                     })
                 })
                 .optional()
@@ -598,6 +601,8 @@ mod tests {
         assert_eq!(said(&times[0]), Some(("13:05".into(), 0)));
         assert_eq!(said(&times[1]), Some(("23:59".into(), 1)));
         assert_eq!(times[2], None);
+        let noon = db.local_times(["2025-06-15 12:00:00"]).unwrap();
+        assert_eq!(noon[0].as_ref().map(|t| (t.month, t.year)), Some((6, 2025)));
     }
 
     #[test]

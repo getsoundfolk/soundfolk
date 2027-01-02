@@ -24,7 +24,7 @@ pub use history::{HistoryEntry, HistorySummary, LikedTrack, LocalTime};
 pub use identify::TrackToIdentify;
 /// What a database call returns, for the crates built on this one.
 pub use rusqlite::Result as SqlResult;
-pub use stats::Stats;
+pub use stats::{Count, StationStats, Stats};
 
 /// Schema version 1, applied by [`baseline`]. Frozen: a later change goes in a new entry of
 /// [`MIGRATIONS`], never here.

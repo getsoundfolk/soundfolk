@@ -274,6 +274,11 @@ impl Covers {
         self.state().shown.clone()
     }
 
+    /// A cover shown, as a `data:` address: for a window that reaches no network itself.
+    pub async fn inline(&self, url: &str) -> Result<String, String> {
+        self.logo_cache.inline(url, INLINE_MAX_BYTES).await
+    }
+
     /// The title on air changed: shows it on the desktop, and finds its cover, looked up if need be.
     pub fn update(
         self: &Arc<Self>,
@@ -640,6 +645,9 @@ impl Covers {
 
 /// Bigger than this, a cover is not downloaded for a notification.
 const NOTIFICATION_MAX_BYTES: usize = 4 * 1024 * 1024;
+
+/// Bigger than this, a cover is not given inline ([`Covers::inline`]).
+const INLINE_MAX_BYTES: usize = NOTIFICATION_MAX_BYTES;
 
 /// Writes the cover of a track notification to the cache folder, replacing the previous one. Each
 /// cover gets its own name: a desktop may keep an image by its path.
