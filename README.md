@@ -44,7 +44,7 @@ A free desktop app for Linux, Windows and macOS, with the tens of thousands of s
 
 | System                 | Package                                                                    |
 | ---------------------- | -------------------------------------------------------------------------- |
-| Debian 12+, Ubuntu 22.04+ | `.deb`, updated with the system afterwards                             |
+| Debian 12+, Ubuntu 22.04+, and derivatives (Linux Mint, Pop!_OS, Zorin OS) | `.deb`, updated with the system afterwards |
 | Other Linux (glibc 2.35+) | `.AppImage`                                                            |
 | Windows 10+            | `-setup.exe`, per-user, no administrator rights                            |
 | macOS 10.13+           | `.dmg`, universal (Apple Silicon and Intel)                                |
