@@ -221,6 +221,21 @@ impl Database {
         }
     }
 
+    /// Closes the database once nothing else uses it: the thread of
+    /// [`Self::reparse_history_in_background`] may outlive the app, and Windows does not delete an
+    /// open file.
+    #[cfg(test)]
+    pub fn close(self) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while Arc::strong_count(&self.conn) > 1 {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the database is still in use"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+
     fn conn(&self) -> MutexGuard<'_, Connection> {
         crate::state::check_database_use();
         // A panic during a query does not corrupt SQLite: we take the connection back.

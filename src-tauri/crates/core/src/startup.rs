@@ -121,6 +121,13 @@ mod tests {
     use super::*;
     use crate::app::testing;
 
+    /// Ends the app and waits for its database to be closed.
+    fn close(app: App) {
+        let db = app.db().clone();
+        drop(app);
+        db.close();
+    }
+
     #[test]
     fn the_database_is_opened_in_a_new_data_folder() {
         let root = std::env::temp_dir().join(format!("soundfolk-open-{}", std::process::id()));
@@ -130,11 +137,11 @@ mod tests {
         };
         let app = open(testing::host(), paths.clone()).unwrap();
         app.db().set_text(db::settings::VOLUME, "0.5").unwrap();
-        drop(app);
+        close(app);
         let app = open(testing::host(), paths).unwrap();
         let volume = app.db().text(db::settings::VOLUME).unwrap();
         assert_eq!(volume.as_deref(), Some("0.5"));
-        drop(app);
+        close(app);
         std::fs::remove_dir_all(root).unwrap();
     }
 
