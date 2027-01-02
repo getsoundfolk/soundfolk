@@ -327,7 +327,9 @@ derivatives have the APT repository (17). For the other Linux systems, in this o
 1. **AUR** (Arch, Manjaro, EndeavourOS, CachyOS): `soundfolk-bin`, the program of the release's `.deb`. Its
    `PKGBUILD` is in `src-tauri/packaging/aur/`; not submitted yet.
 2. **RPM** (Fedora, openSUSE): an `.rpm` in each release, then a DNF repository of our own, like the APT one, so
-   that it updates itself. Dependencies are named differently on the two: test both.
+   that it updates itself. The package is set up in `tauri.conf.json` (`npm run tauri -- build --bundles rpm`).
+   Packages are named differently on the two, so it asks for libraries (`libasound.so.2()(64bit)`) where it can:
+   test both after a change.
 3. **nixpkgs** (NixOS), if listeners ask for it.
 4. **Flathub**: every distribution, updates through the software centre. Postponed to July 2027: its
    [requirements](https://docs.flathub.org/docs/for-app-authors/requirements) generally turn down very new apps.

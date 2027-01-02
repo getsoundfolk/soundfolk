@@ -95,6 +95,10 @@
         },
         "postInstallScript": "packaging/apt/postinst.sh",
         "postRemoveScript": "packaging/apt/postrm.sh"
+      },
+      "rpm": {
+        "depends": ["libasound.so.2()(64bit)", "xdg-utils"],
+        "recommends": ["pipewire-alsa"]
       }
     }
   }
