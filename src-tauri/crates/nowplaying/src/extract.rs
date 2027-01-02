@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Reading a page as a recipe says.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
 
@@ -358,11 +359,23 @@ fn json_text(value: &Value) -> Option<String> {
 
 // ── Text ────────────────────────────────────────────────────────────────────
 
+/// A pattern may read a JSON page, whose strings escape accents and quotes (`\u00ed`, `\"`). A text
+/// that is not the inside of a JSON string is left as written.
+fn decode_json_escapes(text: &str) -> Cow<'_, str> {
+    if !text.contains('\\') {
+        return Cow::Borrowed(text);
+    }
+    serde_json::from_str(&format!("\"{text}\"")).map_or(Cow::Borrowed(text), Cow::Owned)
+}
+
 fn read_text(re: &Regex, page: &str) -> Snapshot {
     let Some(caps) = re.captures(page) else {
         return Snapshot::default();
     };
-    let group = |name: &str| caps.name(name).and_then(|m| clean_text(m.as_str()));
+    let group = |name: &str| {
+        caps.name(name)
+            .and_then(|m| clean_text(&decode_json_escapes(m.as_str())))
+    };
     let track = raw_track(
         group("artist"),
         group("title"),
@@ -503,6 +516,29 @@ mod tests {
             (current.artist.as_deref(), current.title.as_deref()),
             (Some("Air"), Some("Sexy Boy"))
         );
+    }
+
+    #[test]
+    fn text_decodes_json_escapes() {
+        let read = |page: &str| {
+            let pattern = Pattern {
+                pattern: r#""title":"(?<title>(?:[^"\\]|\\.)*)""#.into(),
+            };
+            let snapshot = extract(&Extract::Text(pattern), page).unwrap();
+            snapshot.current.unwrap().title.unwrap()
+        };
+        assert_eq!(read(r#"{"title":"Rosal\u00eda"}"#), "Rosalía");
+        assert_eq!(
+            read(r#"{"title":"\"Heroes\" \/ Live \ud83c\udfb8"}"#),
+            "\"Heroes\" / Live 🎸"
+        );
+        assert_eq!(
+            read(r#"{"title":"Guns N\u0026#039; Roses"}"#),
+            "Guns N' Roses"
+        );
+        // Not JSON escapes: left as written.
+        assert_eq!(read(r#"{"title":"Low \ High"}"#), r"Low \ High");
+        assert_eq!(read(r#"{"title":"Half \ud83c"}"#), r"Half \ud83c");
     }
 
     fn names(track: &RawTrack) -> (Option<&str>, Option<&str>) {

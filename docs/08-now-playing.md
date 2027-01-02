@@ -85,6 +85,8 @@ next_title = "Nino"
 * `match.streams` are written without the scheme, compared case-insensitively; a trailing `*` matches a prefix.
 * Fixtures keep only the useful fragment of the page (third-party content, excluded from the recipes licence).
 * A recipe declaring a newer `schema` than the app reads is skipped, not an error.
+* A `text` pattern can read a JSON page, for what dotted paths cannot say (the element marked `onair`): the JSON
+  escapes in its groups (`\u00ed`, `\"`) are decoded. Older apps show them as written.
 * `separator` (html and json) splits a `text` that is not written with a dash: `text = "line"`, `separator = " • "`
   for `"Artist • Title"`. It splits at the first one, in the `next` tracks too. A text without it is not a track (a
   show, a slogan).
