@@ -66,7 +66,6 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "sync", "macros"] }
 
 # Titles of streams without metadata: recipes, server status pages, scheduling (no I/O)
-soundfolk-nowplaying = { path = "crates/nowplaying" }
 
 # One running copy only: launching Soundfolk again brings the existing window forward
 [target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))'.dependencies]
