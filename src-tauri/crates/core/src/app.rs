@@ -57,6 +57,10 @@ pub trait Host: Send + Sync {
     fn show_window(&self);
     /// Shows the window used last, or closes the one shown.
     fn toggle_window(&self);
+    /// Left click on the icon: as [`Host::toggle_window`], unless the toolkit has to tell them apart.
+    fn icon_clicked(&self) {
+        self.toggle_window();
+    }
     /// Whether a window is shown. Asked as the menu opens, never by the player: it may wait for the
     /// main thread.
     fn window_shown(&self) -> bool;
@@ -260,6 +264,9 @@ pub(crate) mod testing {
         }
         fn toggle_window(&self) {
             self.0.add("toggle window".into());
+        }
+        fn icon_clicked(&self) {
+            self.0.add("icon clicked".into());
         }
         fn window_shown(&self) -> bool {
             false

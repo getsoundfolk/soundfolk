@@ -228,10 +228,10 @@ pub mod icon {
     /// The menu is built from [`super::Menu`] each time it is asked for: the tray holds no
     /// state of its own.
     pub struct SoundfolkTray {
-        app: App,
-        icon: Vec<Icon>,
+        pub(super) app: App,
+        pub(super) icon: Vec<Icon>,
         /// The icon as a PNG file ([`write_icon`]), empty if it could not be written.
-        icon_file: String,
+        pub(super) icon_file: String,
     }
 
     impl Tray for SoundfolkTray {
@@ -266,7 +266,7 @@ pub mod icon {
 
         /// Left click.
         fn activate(&mut self, _x: i32, _y: i32) {
-            self.app.host().toggle_window();
+            self.app.host().icon_clicked();
         }
 
         /// Middle click.
@@ -491,6 +491,19 @@ mod tests {
         run(&app, "quit");
         run(&app, "unknown");
         assert_eq!(log.take(), ["toggle window", "quit"]);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_click_on_the_icon_is_not_the_menus_show_or_hide() {
+        let (app, log) = testing::app(Default::default());
+        let mut tray = icon::SoundfolkTray {
+            app,
+            icon: Vec::new(),
+            icon_file: String::new(),
+        };
+        ksni::Tray::activate(&mut tray, 0, 0);
+        assert_eq!(log.take(), ["icon clicked"]);
     }
 
     #[cfg(target_os = "linux")]

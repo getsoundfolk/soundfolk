@@ -8,7 +8,6 @@ use std::error::Error;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, OnceLock, Weak, mpsc};
-use std::time::Duration;
 
 use blitz_dom::DocumentConfig;
 use blitz_html::HtmlProvider;
@@ -18,7 +17,7 @@ use dioxus_native::{
     DioxusDocument, DioxusNativeApplication, DioxusNativeWindowRenderer, RendererOptions,
 };
 use soundfolk_core::app::App;
-use soundfolk_core::{share, state, tray};
+use soundfolk_core::{share, tray};
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use winit::event::{StartCause, WindowEvent};
@@ -40,9 +39,7 @@ pub enum Request {
     /// The app was launched again, with this link or none.
     Launched(Option<String>),
     /// Hides the window that is up, or shows the last one.
-    Toggle,
-    /// This window had the time to show that it is in sight.
-    Looked(WindowId),
+    Toggle(Asker),
     /// The size of the mini player.
     Compact(bool),
     Quit,
@@ -167,38 +164,21 @@ fn opens_again(minimized: Option<bool>, focused: bool) -> bool {
     minimized.is_none() && !focused
 }
 
-/// What the icon does to the window that is up.
-#[derive(Debug, PartialEq)]
-enum Click {
-    Hide,
-    Show,
-    /// Hides it if it is in sight ([`Sight`]).
-    Look,
+/// What asks to hide the window or to show it.
+#[derive(Debug, Clone, Copy)]
+pub enum Asker {
+    Icon,
+    Menu,
 }
 
-fn click(minimized: Option<bool>, focused: bool) -> Click {
-    match minimized {
-        Some(true) => Click::Show,
-        Some(false) => Click::Hide,
-        None if focused => Click::Hide,
-        None => Click::Look,
-    }
-}
-
-/// Tells whether a window is in sight where nothing says so (Wayland): a compositor asks for no
-/// new frame from a window that is not. Drawn twice, the second time at the compositor's request.
-struct Sight {
-    id: WindowId,
-    drawn: bool,
-}
-
-impl Sight {
-    /// How long the compositor has to answer: many frames, and hardly a wait after a click.
-    const WAIT: Duration = Duration::from_millis(250);
-
-    /// At each drawing: whether the window is in sight.
-    fn drawn(&mut self) -> bool {
-        std::mem::replace(&mut self.drawn, true)
+/// Whether the window that is up is hidden then, or else brought back. Where nothing says if it is
+/// minimized (Wayland), the icon hides only the one in use. The menu takes the focus away, and says
+/// "Hide".
+fn hides(asker: Asker, minimized: Option<bool>, focused: bool) -> bool {
+    match (minimized, asker) {
+        (Some(minimized), _) => !minimized,
+        (None, Asker::Icon) => focused,
+        (None, Asker::Menu) => true,
     }
 }
 
@@ -214,8 +194,8 @@ struct Running {
     first: Option<Which>,
     state: Arc<WindowState>,
     modifiers: ModifiersState,
-    /// The window the icon was clicked for, until it is known to be in sight or not.
-    sight: Option<Sight>,
+    /// A window has just been opened.
+    opened: bool,
 }
 
 impl Running {
@@ -252,7 +232,7 @@ impl Running {
         }
         up.reveal();
         self.window = Some(up);
-        self.sight = None;
+        self.opened = true;
         give_back();
         self.state.mini.store(mini, Ordering::Relaxed);
         self.shown(true);
@@ -262,39 +242,14 @@ impl Running {
         }
     }
 
-    fn toggle(&mut self, event_loop: &dyn ActiveEventLoop) {
+    fn toggle(&mut self, event_loop: &dyn ActiveEventLoop, asker: Asker) {
         let focused = self.state.focused.load(Ordering::Relaxed);
-        let Some(window) = self.window.as_ref().and_then(Up::window) else {
-            return self.open(event_loop, Which::Last);
-        };
-        match click(window.is_minimized(), focused) {
-            Click::Hide => self.close(event_loop),
-            Click::Show => self.open(event_loop, Which::Last),
-            // A second click while the first one waits for its answer.
-            Click::Look if self.sight.is_some() => {}
-            Click::Look => {
-                let id = window.id();
-                self.sight = Some(Sight { id, drawn: false });
-                window.request_redraw();
-            }
+        let up = self.window.as_ref();
+        if up.is_some_and(|up| hides(asker, up.is_minimized(), focused)) {
+            self.close(event_loop);
+        } else {
+            self.open(event_loop, Which::Last);
         }
-    }
-
-    /// Before the window is drawn: whether that answers the click on the icon, by hiding it.
-    fn looked(&mut self) -> bool {
-        let Some(sight) = &mut self.sight else {
-            return false;
-        };
-        if sight.drawn() {
-            self.sight = None;
-            return true;
-        }
-        if let Some(window) = self.window.as_ref().and_then(Up::window) {
-            // The next drawing waits for the compositor to ask for it.
-            window.pre_present_notify();
-            window.request_redraw();
-        }
-        false
     }
 
     fn mini_attributes(&self, event_loop: &dyn ActiveEventLoop) -> WindowAttributes {
@@ -383,7 +338,6 @@ impl Running {
     fn close(&mut self, event_loop: &dyn ActiveEventLoop) {
         self.leave(false);
         self.window = None;
-        self.sight = None;
         self.state.mini.store(false, Ordering::Relaxed);
         self.state.focused.store(false, Ordering::Relaxed);
         self.shown(false);
@@ -450,14 +404,10 @@ impl ApplicationHandler for Running {
     }
 
     fn proxy_wake_up(&mut self, event_loop: &dyn ActiveEventLoop) {
+        self.opened = false;
         while let Ok(request) = self.requests.try_recv() {
             match request {
-                Request::Toggle => self.toggle(event_loop),
-                Request::Looked(id) => {
-                    if self.sight.take_if(|sight| sight.id == id).is_some() {
-                        self.open(event_loop, Which::Last);
-                    }
-                }
+                Request::Toggle(asker) => self.toggle(event_loop, asker),
                 Request::Keep if self.window.is_some() => {}
                 Request::Keep => self.open(event_loop, Which::Main),
                 Request::Open(which) => self.open(event_loop, which),
@@ -474,7 +424,11 @@ impl ApplicationHandler for Running {
                 Request::Run(job) => job(),
             }
         }
-        if let Some(up) = &mut self.window {
+        if self.opened {
+            // Blitz would draw the page at once, before winit draws the title bar: GNOME would then
+            // take the window for one without, and make it smaller by as much.
+            self.wake.wake_up();
+        } else if let Some(up) = &mut self.window {
             up.application.proxy_wake_up(event_loop);
         }
     }
@@ -484,10 +438,6 @@ impl ApplicationHandler for Running {
         if !self.window.as_ref().is_some_and(|up| up.is(id)) {
             return;
         }
-        if matches!(event, WindowEvent::RedrawRequested) && self.looked() {
-            return self.close(event_loop);
-        }
-        let asked = matches!(event, WindowEvent::RedrawRequested) && self.sight.is_some();
         let mut shortcut = None;
         match &event {
             WindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
@@ -533,13 +483,6 @@ impl ApplicationHandler for Running {
             if let (false, Some(shortcut)) = (seen, shortcut) {
                 player().press(shortcut);
             }
-        }
-        if asked {
-            // From here, for the app's own drawing not to count.
-            state::spawn(async move {
-                tokio::time::sleep(Sight::WAIT).await;
-                ask(Request::Looked(id));
-            });
         }
     }
 
@@ -596,7 +539,7 @@ impl Shell {
                 .or((!app.menu().available()).then_some(Which::Last)),
             state: self.state,
             modifiers: ModifiersState::empty(),
-            sight: None,
+            opened: false,
         })?;
         Ok(())
     }
@@ -620,19 +563,20 @@ mod tests {
 
     #[test]
     fn the_icon_hides_only_a_window_in_sight() {
-        assert_eq!(click(Some(false), false), Click::Hide);
-        assert_eq!(click(Some(true), false), Click::Show);
-        // Wayland: the one in use is in sight, for the others it takes a look.
-        assert_eq!(click(None, true), Click::Hide);
-        assert_eq!(click(None, false), Click::Look);
+        assert!(hides(Asker::Icon, Some(false), false));
+        assert!(!hides(Asker::Icon, Some(true), false));
+        // Wayland: a window that is not in use may be minimized.
+        assert!(hides(Asker::Icon, None, true));
+        assert!(!hides(Asker::Icon, None, false));
+    }
 
-        let mut sight = Sight {
-            id: WindowId::from_raw(1),
-            drawn: false,
-        };
-        // The first drawing is the one the app asked for.
-        assert!(!sight.drawn());
-        assert!(sight.drawn());
+    #[test]
+    fn the_menu_does_what_it_says() {
+        assert!(hides(Asker::Menu, Some(false), false));
+        assert!(!hides(Asker::Menu, Some(true), false));
+        // Wayland: it says "Hide" as long as there is a window, which loses the focus to the menu.
+        assert!(hides(Asker::Menu, None, false));
+        assert!(hides(Asker::Menu, None, true));
     }
 
     #[test]

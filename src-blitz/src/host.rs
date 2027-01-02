@@ -12,7 +12,7 @@ use soundfolk_core::events::Event;
 use tokio::sync::watch;
 
 use crate::player::{self, View};
-use crate::shell::{Request, Requests, Which};
+use crate::shell::{Asker, Request, Requests, Which};
 
 /// The window as the event loop last saw it: read from any thread, without waiting for it.
 #[derive(Default)]
@@ -98,7 +98,11 @@ impl Host for BlitzHost {
     }
 
     fn toggle_window(&self) {
-        self.requests.send(Request::Toggle);
+        self.requests.send(Request::Toggle(Asker::Menu));
+    }
+
+    fn icon_clicked(&self) {
+        self.requests.send(Request::Toggle(Asker::Icon));
     }
 
     fn window_shown(&self) -> bool {
