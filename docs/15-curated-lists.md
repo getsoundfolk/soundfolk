@@ -26,7 +26,7 @@ A brainstorm (pasted from a chat assistant, 2026-11-06) proposed:
 5. Personal lists, same schema, exportable as M3U/JSON and shareable by link or short code.
 6. Community features to make Soundfolk the player people use rather than VLC/mpv: lists published by users,
    "Community Verified" badge from peer validation, a "N folkers are listening now" counter, a community radio
-   roulette, an "Listen on Soundfolk" button for station websites, notes on station sheets.
+   roulette, a "Listen with Soundfolk" button for station websites, notes on station sheets.
 
 ---
 
@@ -91,7 +91,7 @@ A brainstorm (pasted from a chat assistant, 2026-11-06) proposed:
 * **Short codes and share links** need something to resolve them: a `soundfolk://` URL scheme registered by the app,
   or a page on `soundfolk.fm`. Neither exists yet. Share links without a server, the list carried in the link and a
   static page on GitHub Pages, are described in [16-sharing.md](16-sharing.md); short codes stay out (they need a server).
-* **"Listen on Soundfolk" button, station notes, community roulette**: separate features, each with its own
+* **"Listen with Soundfolk" button, station notes, community roulette**: separate features, each with its own
   moderation. Not part of this one. The roulette is Surprise me (09 §4.1) restricted to the lists' stations: a
   one-line addition once lists exist.
 
@@ -136,7 +136,7 @@ the user). Each line says where it applies below.
 | M3U | Export offered (a published list in v1, personal lists in v2). |
 | Item notes | Later, not in schema 1. |
 | Review date | Never shown to listeners, no "outdated" warning (06 §6). Liveness is the daily CI's job; a yearly review issue and a 30-day rule for unanswered breakage stay on the repository side (§6.2). |
-| Out of scope | Live listener counter, peer badges, "Listen on Soundfolk" button, public station notes. |
+| Out of scope | Live listener counter, peer badges, "Listen with Soundfolk" button, public station notes. |
 | Demand | Build now: the need for the usual ad-free stations is established (13 §1). |
 
 ---
