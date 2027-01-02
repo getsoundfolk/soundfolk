@@ -322,10 +322,19 @@ Whoever spent evenings choosing a list wants to show it, and their audience is t
 * When their pull request is merged, the bot's comment gives the list's link and its preview image, ready to post.
 
 ### 7.3 Installing in one step
-A friend convinced by a link has to install Soundfolk without hunting for a `.deb`. In order of reach on Linux:
-1. **Flathub**: every distribution, updates through the software centre. The first one to do.
-2. **AUR** (Arch and derivatives).
-3. An APT repository for Debian and Ubuntu, so that the `.deb` updates itself (17).
+A friend convinced by a link has to install Soundfolk without hunting for a `.deb`. Debian, Ubuntu and their
+derivatives have the APT repository (17). For the other Linux systems, in this order:
+1. **AUR** (Arch, Manjaro, EndeavourOS, CachyOS): `soundfolk-bin`, the program of the release's `.deb`. Its
+   `PKGBUILD` is in `src-tauri/packaging/aur/`; not submitted yet.
+2. **RPM** (Fedora, openSUSE): an `.rpm` in each release, then a DNF repository of our own, like the APT one, so
+   that it updates itself. Dependencies are named differently on the two: test both.
+3. **nixpkgs** (NixOS), if listeners ask for it.
+4. **Flathub**: every distribution, updates through the software centre. Postponed to July 2027: its
+   [requirements](https://docs.flathub.org/docs/for-app-authors/requirements) generally turn down very new apps.
+   They also ask to disclose AI-generated code, and the manifest and the pull request must be written without AI.
+   Read them again before submitting.
+
+Until Flathub, the AppImage serves the rest. No Snap: the APT repository already covers Ubuntu.
 
 Windows: winget (18). macOS: Homebrew, now that the build exists. The page's Get Soundfolk (§5.3) follows this list.
 
@@ -358,7 +367,7 @@ Release downloads, Flathub installs.
 5. `getsoundfolk.github.io`: the two pages with listening in the page and Get Soundfolk (§5.1–5.3), the
    Content-Security-Policy (§6.4), the generic preview (§5.4), protected repository (§6.5).
 6. Desktop: `soundfolk://` with deep-link and single-instance (§3.1, 1; §6.3); `.deb` registration.
-7. Flathub (§7.3).
+7. AUR, RPM, nixpkgs if asked, then Flathub, not before July 2027 (§7.3).
 8. Published lists: links, generated and kept pages once 15 is built (§5.4); the curators' links (§7.2); the
    station badge (§7.1); personal lists with 15 §8 step 6.
 9. Mobile: share sheet, Universal Links and App Links (§3.2).

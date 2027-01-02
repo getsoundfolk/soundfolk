@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: MPL-2.0
+#
+# AUR package soundfolk-bin: the program of the release's `.deb`, without its APT subscription
+# (docs/16-sharing.md §7.3). For a new version: change pkgver, set pkgrel back to 1, then run
+# `updpkgsums` and `makepkg --printsrcinfo > .SRCINFO`.
+
+pkgname=soundfolk-bin
+pkgver=0.3.2
+pkgrel=1
+pkgdesc='Find and play any web radio, know what is playing, keep track of what you heard'
+arch=('x86_64')
+url='https://github.com/getsoundfolk/soundfolk'
+license=('MPL-2.0')
+# pulseaudio-alsa: without it, ALSA may have no default output and the app stays silent. It reaches
+# PipeWire too, through pipewire-pulse.
+depends=(
+  'alsa-lib'
+  'cairo'
+  'dbus'
+  'gdk-pixbuf2'
+  'glib2'
+  'glibc'
+  'gtk3'
+  'hicolor-icon-theme'
+  'libgcc'
+  'libsoup3'
+  'pulseaudio-alsa'
+  'webkit2gtk-4.1'
+  'xdg-utils'
+)
+provides=('soundfolk')
+conflicts=('soundfolk')
+# The release's program is installed as it was built.
+options=('!strip' '!debug')
+source=("$url/releases/download/v$pkgver/Soundfolk_${pkgver}_amd64.deb")
+sha256sums=('e8a29c16964e0910b209c0d09677fdb9cfa57562b728be223b553f110c074d2d')
+
+package() {
+  bsdtar -xpf data.tar.* -C "$pkgdir" usr/bin usr/share/applications usr/share/icons
+}
